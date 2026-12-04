@@ -13,7 +13,7 @@ The mod, installer and original project code are licensed under the
 Third-party components retain their own licenses; see
 [the third-party notices](../installer/ThirdParty/NOTICES.md).
 
-Distribution documentation updated: 2026-11-15. Version: 0.3.1.
+Distribution documentation updated: 2026-12-04. Version: 0.3.2.
 
 By UltiKon, Imik and contributors. Fresh installations use the values in the
 [default-settings snapshot](../config/BetterCollectionManager.cfg): Diamond before
@@ -30,7 +30,7 @@ command and settings migration. Use one loader variant per launch. The automated
 installer described below installs MelonLoader.
 
 For the automated setup, see [Installer/README.md](../installer/README.md). The separate
-`BetterCollectionManager-0.3.1-installer.zip` contains the mod and five full Mono libraries;
+`BetterCollectionManager-0.3.2-installer.zip` contains the mod and five full Mono libraries;
 it installs the pinned MelonLoader release and configures Battle.net. Windows and
 Wine/CrossOver use the Windows loader; native macOS has an experimental separate
 launcher. The setup requires Python 3.10+ and downloads MelonLoader on installation.
@@ -106,8 +106,9 @@ on both sides, including native label/frame offsets. Unavailable first-frame geo
 frame until a later update can measure it. The native theme color and border
 material are initialized even when native single-copy counts skip styling, so
 split-card counters do not depend on hover to acquire their proper text color.
-When only one quality remains in the breakdown, the original native text, frame,
-font settings and visibility rules apply, including the native `9+` format.
+When a single quality's total matches the native count, the native text, frame,
+font settings and visibility rules apply, including the `9+` format. A higher
+total across variants or equivalent reprints uses the full quantity.
 It does not change native per-premium counts, inventory,
 trial-card totals, or deck validation. Crafting/premium searches and unmerged
 separate tiles retain their native counters.

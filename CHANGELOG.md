@@ -5,6 +5,12 @@ Changes are grouped by UTC commit date. The [user guide](docs/USER-GUIDE.md) and
 this file records the features and fixes delivered on each
 date. Superseded intermediate layouts and experiments are not separate features.
 
+## 0.3.2 — 2026-12-04
+
+- Restored the card ownership counter after Hearthstone added a variant ID to
+  its card lookup. Counters add copies across variants and equivalent reprints
+  by quality, even when the displayed variant itself has only one copy.
+
 ## 0.3.1 — 2026-11-15
 
 - Restored decks disappear from Archived with the native deletion animation and

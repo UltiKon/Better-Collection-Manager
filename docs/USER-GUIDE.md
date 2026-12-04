@@ -100,9 +100,9 @@ A counter such as `1+2` means one copy of the displayed quality and two of the
 next included quality, following your saved priority order. For example, a Golden
 tile showing `1+2` can represent one Golden and two Normal copies.
 
-Zeros can appear for existing but unowned qualities. Qualities that do not exist
-for that card are omitted. A counter does not combine copies across reprints or
-change the number you can put in a deck.
+Zeros can appear for existing but unowned qualities. Collapsed tiles add copies
+from variants and equivalent reprints by quality. Hearthstone still applies its
+usual deck limits.
 
 **Color code counter**, off by default, colors each quality's number and omits
 zero quantities. With coloring enabled, a single remaining quantity above one

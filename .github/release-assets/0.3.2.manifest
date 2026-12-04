@@ -1,0 +1,24 @@
+{
+  "tag": "0.3.2",
+  "title": "Fixed card ownership counters",
+  "assets": [
+    {
+      "name": "BetterCollectionManager.dll",
+      "size": 6031360,
+      "sha256": "d2921db354f86ba0fea0be57e7fd2d1678de2cc9dac52e0cda962210c1cb1a9a",
+      "blob": "bc77b23ed5b96be7500879fa64750f5503eca68e"
+    },
+    {
+      "name": "BetterCollectionManager-0.3.2-bepinex.zip",
+      "size": 10850403,
+      "sha256": "b89db050299d7e3db386f8358c2c29e19d63f0f051bf78ecd04bd8374ab1f3cd",
+      "blob": "b4405daa92dddac3ae3e52d453b736f94efd4496"
+    },
+    {
+      "name": "BetterCollectionManager-0.3.2-shareable.zip",
+      "size": 10847354,
+      "sha256": "6541b38dd1b419ea7db7d070ce55bc0b942da184057db91fbf6f23f60a8edce7",
+      "blob": "117faf2e63bb0fae143deaf71ffd970c47edaef1"
+    }
+  ]
+}
