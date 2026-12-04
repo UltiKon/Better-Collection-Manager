@@ -15,6 +15,10 @@ namespace BetterCollectionManager
             new Dictionary<CollectionCardCount, Display>();
         private static readonly FieldInfo s_centerBone = typeof(CollectionCardCount).GetField(
             "m_centerBoneToUse", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly HashSet<(string CardId, TAG_PREMIUM Premium)> s_catalogVariants =
+            new HashSet<(string, TAG_PREMIUM)>();
+        private static List<CollectibleCard> s_catalog;
+        private static int s_catalogCount;
 
         public static string Format(string cardId, TAG_PREMIUM displayedPremium, bool colorCode = false)
             => Format(cardId, displayedPremium, colorCode, colorCode);
@@ -23,6 +27,7 @@ namespace BetterCollectionManager
         {
             CollectionManager manager = CollectionManager.Get();
             if (manager == null || string.IsNullOrEmpty(cardId)) return null;
+            RefreshCatalog(manager.GetAllCards());
             var text = new StringBuilder();
             IReadOnlyList<string> editions = PreferredQualityCollapse.CounterpartEditions(cardId);
             bool reachedDisplayed = false;
@@ -35,7 +40,7 @@ namespace BetterCollectionManager
                 int owned = 0;
                 foreach (string edition in editions)
                 {
-                    if (manager.GetCard(edition, premium) == null) continue;
+                    if (!s_catalogVariants.Contains((edition, premium))) continue;
                     exists = true;
                     owned += Math.Max(0, manager.GetOwnedCount(edition, premium));
                 }
@@ -49,6 +54,21 @@ namespace BetterCollectionManager
                 if (color != null) text.Append("</color>");
             }
             return text.Length > 0 ? text.ToString() : null;
+        }
+
+        private static void RefreshCatalog(List<CollectibleCard> catalog)
+        {
+            // The client keeps a live catalog and appends newly registered variants.
+            // Index it once so rendering counters never scans the entire collection per tile.
+            int count = catalog?.Count ?? 0;
+            if (ReferenceEquals(s_catalog, catalog) && s_catalogCount == count) return;
+
+            s_catalogVariants.Clear();
+            if (catalog != null)
+                foreach (CollectibleCard card in catalog)
+                    if (card != null) s_catalogVariants.Add((card.CardId, card.PremiumType));
+            s_catalog = catalog;
+            s_catalogCount = count;
         }
 
         private static string QualityColor(TAG_PREMIUM premium)
@@ -131,6 +151,7 @@ namespace BetterCollectionManager
         {
             foreach (Display display in s_displays.Values) display.Restore();
             s_displays.Clear();
+            RefreshCatalog(null);
         }
 
         private sealed class Display
@@ -203,7 +224,7 @@ namespace BetterCollectionManager
                     }
                 }
                 if (breakdown == null || text == null || (!colorCode && breakdown.IndexOf('+') < 0
-                    && total == CollectionManager.Get().GetOwnedCount(m_cardId, m_displayedPremium)))
+                    && total == m_count.GetCount()))
                 {
                     // Native UpdateVisibility has already set the text, frame,
                     // trial tabs and visibility for an individual quantity.

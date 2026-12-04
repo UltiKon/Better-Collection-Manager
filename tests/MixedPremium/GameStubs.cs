@@ -96,7 +96,12 @@ public sealed class CollectionManager
     public List<CollectibleCard> GetAllCards() { GetAllCardsCalls++; return new List<CollectibleCard>(Cards.Values); }
     public readonly Dictionary<(string, TAG_PREMIUM), int> Counts = new Dictionary<(string, TAG_PREMIUM), int>();
     public readonly Dictionary<(string, TAG_PREMIUM), CollectibleCard> Cards = new Dictionary<(string, TAG_PREMIUM), CollectibleCard>();
-    public CollectibleCard GetCard(string cardId, TAG_PREMIUM premium) => Cards.TryGetValue((cardId, premium), out CollectibleCard card) ? card : null;
+    public bool LegacyCardLookupAvailable = true;
+    public CollectibleCard GetCard(string cardId, TAG_PREMIUM premium)
+    {
+        if (!LegacyCardLookupAvailable) throw new System.MissingMethodException(nameof(CollectionManager), nameof(GetCard));
+        return Cards.TryGetValue((cardId, premium), out CollectibleCard card) ? card : null;
+    }
     public int GetOwnedCount(string cardId, TAG_PREMIUM premium) => Counts.TryGetValue((cardId, premium), out int count) ? count : 0;
     public readonly Dictionary<(string, TAG_PREMIUM), int> Trials = new Dictionary<(string, TAG_PREMIUM), int>();
     public int GetTrialCardCount(string id, TAG_PREMIUM premium) => Trials.TryGetValue((id, premium), out int count) ? count : 0;

@@ -43,6 +43,30 @@ void InternalMethod(string owner, string name, string result, params string[] pa
     if (!found) throw new InvalidOperationException($"Incompatible native hub method {owner}.{name}");
     checks++;
 }
+if (args.Contains("--counter-only"))
+{
+    CheckOwnershipCounter();
+    Console.WriteLine($"Native ownership counter API: {checks} checks passed.");
+    return;
+}
+void CheckOwnershipCounter()
+{
+    Method("CollectionManager", "GetAllCards", "System.Collections.Generic.List`1<CollectibleCard>");
+    Method("CollectionManager", "GetOwnedCount", "Int32", "String", "TAG_PREMIUM");
+    Method("CollectibleCard", "get_CardId", "String");
+    Method("CollectibleCard", "get_PremiumType", "TAG_PREMIUM");
+    Method("CollectionCardVisual", "OnDoneCrafting", "Void");
+    Method("CollectionCardCount", "GetCount", "Int32");
+    Method("CollectionCardCount", "GetTrialCount", "Int32");
+    InternalMethod("CollectionCardCount", "UpdateVisibility", "Void");
+    foreach (string field in new[] { "m_normalTab", "m_normalBorder", "m_normalWideBorder" })
+        Field("CollectionCardCount", field, "UnityEngine.GameObject");
+    Field("CollectionCardCount", "m_normalCountText", "UberText");
+    foreach (string field in new[] { "m_standardTextColor", "m_wildTextColor" })
+        Field("CollectionCardCount", field, "UnityEngine.Color");
+    foreach (string field in new[] { "m_standardBorderMaterial", "m_wildBorderMaterial" })
+        Field("CollectionCardCount", field, "UnityEngine.Material");
+}
 InternalMethod("OptionsMenu", "OnNewGraphicsQuality", "Void", "Object", "Object");
 // Local deck archives: scope local presentation models to the collection tray.
 Field("DeckOptionsMenu", "m_deck", "CollectionDeck", false);
@@ -111,6 +135,7 @@ if (args.Contains("--archive-only"))
     Console.WriteLine($"Native deck archive API: {checks} checks passed.");
     return;
 }
+CheckOwnershipCounter();
 Field("BookPageManager", "m_pageLeftArrowBone", "UnityEngine.GameObject");
 // Native deck-image export menu, snapshot and actor readiness APIs.
 Field("DeckOptionsMenu", "m_copyPasteDeckButton", "DeckCopyPasteButton", false);
@@ -166,10 +191,6 @@ InternalMethod("HeroPickerButton", "GetClassIconMaterial", "UnityEngine.Material
 Field("DeckTrayDeckListContent", "m_deckInfoActorPrefab", "String");
 Field("MatchingPopupDisplay", "m_wildVines", "UnityEngine.GameObject");
 Field("TransitionPopup", "m_title", "UberText");
-foreach (string field in new[] { "m_normalTab", "m_normalBorder", "m_normalWideBorder" }) Field("CollectionCardCount", field, "UnityEngine.GameObject");
-Field("CollectionCardCount", "m_normalCountText", "UberText");
-foreach (string field in new[] { "m_standardTextColor", "m_wildTextColor" }) Field("CollectionCardCount", field, "UnityEngine.Color");
-foreach (string field in new[] { "m_standardBorderMaterial", "m_wildBorderMaterial" }) Field("CollectionCardCount", field, "UnityEngine.Material");
 Field("CollectionDeckInfo", "m_manaBars", "System.Collections.Generic.List`1<DeckInfoManaBar>");
 Field("CollectionDeckInfo", "m_visualRoot", "UnityEngine.GameObject");
 Field("CollectionDeckInfo", "m_root", "UnityEngine.GameObject");

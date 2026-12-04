@@ -110,6 +110,7 @@ internal static partial class Program
             PreferredPremiumPrefs.Order = new[] { TAG_PREMIUM.SIGNATURE, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.NORMAL };
             CollectionQualitySettings.Display = QualityDisplayMode.HighestOnly;
             CollectionQualitySettings.ColorCodeCounter = false;
+            manager.LegacyCardLookupAvailable = false;
             var avianaNormal = Owned("Aviana_TGT", TAG_PREMIUM.NORMAL, 1);
             var avianaGolden = Owned("Aviana_TGT", TAG_PREMIUM.GOLDEN, 1);
             var avianaReprint = Owned("Aviana_CoT", TAG_PREMIUM.NORMAL, 1);
@@ -121,7 +122,7 @@ internal static partial class Program
             PreferredQualityCollapse.CollapseInPlace(aviana);
             Check(aviana.SequenceEqual(new[] { avianaGolden })
                 && CollapsedPremiumCount.Format("Aviana_TGT", TAG_PREMIUM.GOLDEN) == "1+2",
-                "Aviana counts golden and normal copies across TGT and filtered-out CoT exactly once");
+                "Aviana counts TGT and filtered-out CoT exactly once without the legacy GetCard overload");
             var root = new UnityEngine.GameObject("AvianaCounter");
             var visual = root.AddComponent<CollectionCardVisual>();
             var actor = Child(root.transform, "Actor").AddComponent<Actor>();
@@ -157,6 +158,11 @@ internal static partial class Program
             CollapsedPremiumCount.Attach(visual);
             Check(CountText(count) == "x3" && count.m_normalTab.activeSelf && count.GetCount() == 1,
                 "Copies across editions also aggregate when only one premium exists and native would hide the tab");
+            manager.Counts[("Aviana_CoT", TAG_PREMIUM.NORMAL)] = 0;
+            manager.Counts[("Aviana_TGT", TAG_PREMIUM.NORMAL)] = 3;
+            count.SetNative(1, 0); // The game shows the selected variant's single copy.
+            Check(CountText(count) == "x3" && count.m_normalTab.activeSelf && count.GetCount() == 1,
+                "A single quality shows the aggregate when the selected variant has fewer copies");
             CollapsedPremiumCount.Release(visual);
 
             CollectibleCard Owned(string id, TAG_PREMIUM premium, int count)
