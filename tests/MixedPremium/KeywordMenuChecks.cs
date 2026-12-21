@@ -8,6 +8,8 @@ public static class GameStrings
 {
     public static readonly System.Collections.Generic.Dictionary<string,string> Strings = new System.Collections.Generic.Dictionary<string,string>();
     public static string Get(string key) => Strings.TryGetValue(key, out string text) ? text : key;
+    public static readonly System.Collections.Generic.Dictionary<TAG_CARD_SET, string> CardSetNames = new System.Collections.Generic.Dictionary<TAG_CARD_SET, string>();
+    public static string GetCardSetName(TAG_CARD_SET set) => CardSetNames.TryGetValue(set, out string name) ? name : set.ToString();
     public static readonly System.Collections.Generic.Dictionary<GAME_TAG, string> Names = new System.Collections.Generic.Dictionary<GAME_TAG, string>();
     public static bool HasKeywordName(GAME_TAG tag) => Names.ContainsKey(tag);
     public static string GetKeywordName(GAME_TAG tag) => Names.TryGetValue(tag, out string name) ? name : null;

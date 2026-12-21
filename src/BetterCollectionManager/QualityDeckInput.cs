@@ -10,6 +10,7 @@ namespace BetterCollectionManager
         public CollectionDeck RootDeck, Context;
         public EntityDef Definition;
         public TAG_PREMIUM Requested;
+        public int RequestedVariantId;
         public IReadOnlyList<CollectibleCard> Variants;
         public bool IsDrag, PlaySound, PromptAfterDrop;
         public DeckRule.RuleType[] IgnoreRules;
@@ -27,6 +28,7 @@ namespace BetterCollectionManager
         private static bool s_committing, s_refreshPending;
         private static readonly MethodInfo s_cancelDrop = typeof(CollectionInputMgr).GetMethod("DropCard", BindingFlags.Instance | BindingFlags.NonPublic,
             null, new[] { typeof(bool) }, null);
+        private static readonly FieldInfo s_slotCountField = typeof(CollectionDeckSlot).GetField("m_count", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly DeckRule.RuleType[] s_lockRules = {
             DeckRule.RuleType.DECK_SIZE, DeckRule.RuleType.DEATHKNIGHT_RUNE_LIMIT,
             DeckRule.RuleType.TOURIST_LIMIT, DeckRule.RuleType.PLAYER_OWNS_EACH_COPY
@@ -75,7 +77,7 @@ namespace BetterCollectionManager
             if (actor?.GetEntityDef() == null) return null;
             return new QualityAddRequest { RootDeck = CollectionManager.Get().GetEditedDeck(),
                 Context = CollectionDeckTray.Get().GetCurrentDeckContext(), Definition = actor.GetEntityDef(),
-                Requested = actor.GetPremium(), Variants = variants, IsDrag = drag };
+                Requested = actor.GetPremium(), RequestedVariantId = actor.GetVariantID(), Variants = variants, IsDrag = drag };
         }
 
         internal static bool IsValid(QualityAddRequest request) => request != null && (request.ValidateContext != null ? request.ValidateContext() : IsEditing()
@@ -156,23 +158,56 @@ namespace BetterCollectionManager
             s_drag = null;
         }
 
+        internal static int VariantId(QualityAddRequest request, TAG_PREMIUM premium)
+        {
+            if (request?.Variants == null) return 0;
+            string id = request.Definition?.GetCardId();
+            CollectionManager manager = CollectionManager.Get();
+            int fallback = 0;
+            bool found = false;
+            int preferredMatch = -1;
+            foreach (CollectibleCard variant in request.Variants)
+            {
+                if (variant == null || variant.PremiumType != premium) continue;
+                int candidate = variant.VariantId;
+                if (!found) { fallback = candidate; found = true; }
+                int owned = variant.OwnedCount + (manager != null && id != null ? manager.GetTrialCardCount(id, premium, candidate) : 0);
+                int inDeck = request.RootDeck != null && id != null ? request.RootDeck.GetCardCountAllMatchingSlots(id, premium, candidate) : 0;
+                if (owned > inDeck)
+                {
+                    if (premium == request.Requested && candidate == request.RequestedVariantId) return candidate;
+                    if (preferredMatch < 0) preferredMatch = candidate;
+                }
+            }
+            if (preferredMatch >= 0) return preferredMatch;
+            return found ? fallback : 0;
+        }
+
         internal static int Remaining(QualityAddRequest request, TAG_PREMIUM premium)
         {
+            if (request?.Variants == null) return 0;
+            bool present = false;
+            int trial = 0;
+            string id = request.Definition.GetCardId();
+            CollectionManager manager = CollectionManager.Get();
+            HashSet<int> seenVariants = null;
             foreach (CollectibleCard variant in request.Variants)
-                if (variant.PremiumType == premium)
+                if (variant != null && variant.PremiumType == premium)
                 {
-                    string id = request.Definition.GetCardId();
-                    CollectionManager manager = CollectionManager.Get();
-                    int owned = manager.GetOwnedCount(id, premium) + manager.GetTrialCardCount(id, premium);
-                    return Math.Max(0, owned - request.RootDeck.GetCardCountAllMatchingSlots(id, premium));
+                    present = true;
+                    if (seenVariants == null) seenVariants = new HashSet<int>();
+                    if (seenVariants.Add(variant.VariantId))
+                        trial += manager.GetTrialCardCount(id, premium, variant.VariantId);
                 }
-            return 0; // Never expose a quality excluded by the active collection search.
+            if (!present) return 0; // Never expose a quality excluded by the active collection search.
+            int owned = manager.GetOwnedCount(id, premium) + trial;
+            return Math.Max(0, owned - request.RootDeck.GetCardCountAllMatchingSlotsAnyPremiumVariant(id, premium));
         }
 
         private static bool Legal(QualityAddRequest request, TAG_PREMIUM premium, DeckRule.RuleType[] ignoreRules)
         {
             DeckRuleset rules = CollectionManager.Get().GetDeckRuleset();
-            return rules == null || rules.CanAddToDeck(request.Definition, premium, request.Context,
+            return rules == null || rules.CanAddToDeck(request.Definition, premium, VariantId(request, premium), request.Context,
                 out List<RuleInvalidReason> reasons, out List<DeckRule> broken, ignoreRules ?? new DeckRule.RuleType[0]);
         }
 
@@ -193,12 +228,12 @@ namespace BetterCollectionManager
                 premium => Remaining(request, premium) > 0 && Legal(request, premium, ignoreRules),
                 // Count the owned playset, not just unused copies: after the
                 // first addition, the second must still prefer the same pair.
-                premium => manager.GetOwnedCount(id, premium) + manager.GetTrialCardCount(id, premium) >= playset);
+                premium => manager.GetOwnedCount(id, premium) + manager.GetTrialCardCount(id, premium, VariantId(request, premium)) >= playset);
         }
 
         // Return true to run the original AddCard. Native deck validation,
         // animations and limits still perform the actual insertion.
-        public static bool RouteAdd(EntityDef definition, ref TAG_PREMIUM premium, bool playSound,
+        public static bool RouteAdd(EntityDef definition, ref TAG_PREMIUM premium, ref int variantId, bool playSound,
             ref Actor animateActor, DeckRule.RuleType[] ignoreRules, ref bool result)
         {
             QualityAddRequest request = s_action;
@@ -219,8 +254,10 @@ namespace BetterCollectionManager
                 return false;
             }
             TAG_PREMIUM selected = choices[0];
-            if (premium != selected) animateActor = null; // Do not animate the wrong quality into the deck.
+            int selectedVariant = VariantId(request, selected);
+            if (premium != selected || variantId != selectedVariant) animateActor = null; // Do not animate the wrong quality into the deck.
             premium = selected;
+            variantId = selectedVariant;
             return true;
         }
 
@@ -233,7 +270,7 @@ namespace BetterCollectionManager
             {
                 s_committing = true;
                 CollectionDeckTray tray = CollectionDeckTray.Get();
-                if (tray.AddCard(request.Definition, premium, request.PlaySound, null, request.IgnoreRules))
+                if (tray.AddCard(request.Definition, premium, VariantId(request, premium), request.PlaySound, null, request.IgnoreRules))
                     tray.OnCardManuallyAddedByUser_CheckSuggestions(request.Definition);
             }
             finally { s_committing = false; }
@@ -247,8 +284,16 @@ namespace BetterCollectionManager
             CollectionManager manager = CollectionManager.Get();
             string id = request.Definition.GetCardId();
             int total = 0;
+            var countedPremiums = new HashSet<TAG_PREMIUM>();
+            var countedTrials = new HashSet<(TAG_PREMIUM, int)>();
             foreach (CollectibleCard variant in request.Variants)
-                total += manager.GetOwnedCount(id, variant.PremiumType) + manager.GetTrialCardCount(id, variant.PremiumType);
+            {
+                if (variant == null) continue;
+                if (countedPremiums.Add(variant.PremiumType))
+                    total += manager.GetOwnedCount(id, variant.PremiumType);
+                if (countedTrials.Add((variant.PremiumType, variant.VariantId)))
+                    total += manager.GetTrialCardCount(id, variant.PremiumType, variant.VariantId);
+            }
             if (total <= 1) return;
             // Only the per-quality inventory frame is suppressed. Re-evaluate
             // all other native rules so copy limits, bans and class rules stay.
@@ -257,9 +302,11 @@ namespace BetterCollectionManager
             List<RuleInvalidReason> rejectionReasons = null;
             foreach (CollectibleCard variant in request.Variants)
             {
+                if (variant == null) continue;
                 TAG_PREMIUM premium = variant.PremiumType;
-                if (manager.GetOwnedCount(id, premium) + manager.GetTrialCardCount(id, premium) <= 0) continue;
-                if (rules == null || rules.CanAddToDeck(request.Definition, premium, request.Context,
+                int variantId = variant.VariantId;
+                if (manager.GetOwnedCount(id, premium) + manager.GetTrialCardCount(id, premium, variantId) <= 0) continue;
+                if (rules == null || rules.CanAddToDeck(request.Definition, premium, variantId, request.Context,
                     out rejectionReasons, out rejected, s_lockRules))
                 {
                     lockType = CollectionCardVisual.LockType.NONE;
@@ -335,6 +382,77 @@ namespace BetterCollectionManager
             s_action = s_drag = s_pending = null;
             s_refreshPending = false;
             QualityChoiceMenu.DestroyMenu();
+        }
+
+        // Hearthstone's VariantID refactor replaced CollectionDeckSlot.m_count's
+        // enum-indexed List<int> with a Dictionary<TPremiumVariantCombination, int>,
+        // so native PreferredPremium/UnPreferredPremium iterate in insertion order
+        // and remove whichever quality was added first instead of the lowest one.
+        internal static bool TryPickSlotPremiumVariant(CollectionDeckSlot slot, bool preferred, out TAG_PREMIUM premium, out int variantId)
+        {
+            premium = TAG_PREMIUM.NORMAL;
+            variantId = 0;
+            if (slot == null || s_slotCountField == null) return false;
+            var counts = s_slotCountField.GetValue(slot) as Dictionary<TPremiumVariantCombination, int>;
+            if (counts == null || counts.Count == 0) return false;
+
+            IReadOnlyList<TAG_PREMIUM> order = PreferredPremiumPrefs.Order;
+            bool found = false;
+            int bestRank = 0;
+            int bestVariant = 0;
+            TAG_PREMIUM bestPremium = TAG_PREMIUM.NORMAL;
+
+            foreach (KeyValuePair<TPremiumVariantCombination, int> entry in counts)
+            {
+                if (entry.Value <= 0) continue;
+                int rank = PremiumRank(order, entry.Key.m_premium);
+                if (!found
+                    || (preferred ? rank < bestRank : rank > bestRank)
+                    || (rank == bestRank && (preferred ? entry.Key.m_premiumVariantId > bestVariant : entry.Key.m_premiumVariantId < bestVariant)))
+                {
+                    found = true;
+                    bestRank = rank;
+                    bestPremium = entry.Key.m_premium;
+                    bestVariant = entry.Key.m_premiumVariantId;
+                }
+            }
+
+            if (!found) return false;
+            premium = bestPremium;
+            variantId = bestVariant;
+            return true;
+        }
+
+        // StartDragWithActor passes slot.UnPreferredPremium alongside the deck tile
+        // actor's preferred VariantID, which mismatches when the slot mixes an
+        // alternate variant with a lower quality. Align VariantID to the unpreferred copy.
+        internal static void AlignHeldSlotVariant(CollectionDraggableCardVisual visual, CollectionUtils.ViewMode viewMode,
+            TAG_PREMIUM premium, ref int variantId)
+        {
+            if (visual == null || viewMode != CollectionUtils.ViewMode.CARDS) return;
+            CollectionDeckSlot slot = visual.GetSlot();
+            if (slot == null) return;
+            if (TryPickSlotPremiumVariant(slot, false, out TAG_PREMIUM unpreferred, out int unpreferredVariantId)
+                && unpreferred == premium)
+                variantId = unpreferredVariantId;
+        }
+
+        private static int PremiumRank(IReadOnlyList<TAG_PREMIUM> order, TAG_PREMIUM premium)
+        {
+            if (order != null)
+            {
+                for (int i = 0; i < order.Count; i++)
+                    if (order[i] == premium) return i;
+                return order.Count;
+            }
+            switch (premium)
+            {
+                case TAG_PREMIUM.DIAMOND: return 0;
+                case TAG_PREMIUM.SIGNATURE: return 1;
+                case TAG_PREMIUM.GOLDEN: return 2;
+                case TAG_PREMIUM.NORMAL: return 3;
+                default: return 4;
+            }
         }
     }
 }

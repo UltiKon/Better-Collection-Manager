@@ -41,6 +41,7 @@ public sealed class CollectibleCard : ICollectible
         set => m_cardId = value;
     }
     public TAG_PREMIUM PremiumType;
+    public int VariantId;
     private string m_name;
     public string Name
     {
@@ -84,27 +85,32 @@ public sealed class CollectionManager
         public ModificationType modificationType;
         public string cardID;
         public TAG_PREMIUM premium;
+        public int variant;
         public int count;
     }
     public void OnCardsModified(List<CardModification> changes) { }
+    private void OnCardSale() { }
     public static CollectionManager Instance;
     public static CollectionManager Get() => Instance;
     public bool Loaded = true;
     public bool IsFullyLoaded() => Loaded;
-    public bool IsWaitingForBoxTransition() => false;
+    public bool WaitingForBoxTransition;
+    public bool IsWaitingForBoxTransition() => WaitingForBoxTransition;
     public int GetAllCardsCalls;
     public List<CollectibleCard> GetAllCards() { GetAllCardsCalls++; return new List<CollectibleCard>(Cards.Values); }
     public readonly Dictionary<(string, TAG_PREMIUM), int> Counts = new Dictionary<(string, TAG_PREMIUM), int>();
     public readonly Dictionary<(string, TAG_PREMIUM), CollectibleCard> Cards = new Dictionary<(string, TAG_PREMIUM), CollectibleCard>();
     public bool LegacyCardLookupAvailable = true;
-    public CollectibleCard GetCard(string cardId, TAG_PREMIUM premium)
+    public CollectibleCard GetCard(string cardId, TAG_PREMIUM premium, int variantId)
     {
         if (!LegacyCardLookupAvailable) throw new System.MissingMethodException(nameof(CollectionManager), nameof(GetCard));
-        return Cards.TryGetValue((cardId, premium), out CollectibleCard card) ? card : null;
+        return Cards.TryGetValue((cardId, premium), out CollectibleCard card) && card.VariantId == variantId ? card : null;
     }
     public int GetOwnedCount(string cardId, TAG_PREMIUM premium) => Counts.TryGetValue((cardId, premium), out int count) ? count : 0;
+    public int GetNumCopiesInCollection(string cardId, TAG_PREMIUM premium, int variantId)
+        => GetCard(cardId, premium, variantId)?.OwnedCount ?? 0;
     public readonly Dictionary<(string, TAG_PREMIUM), int> Trials = new Dictionary<(string, TAG_PREMIUM), int>();
-    public int GetTrialCardCount(string id, TAG_PREMIUM premium) => Trials.TryGetValue((id, premium), out int count) ? count : 0;
+    public int GetTrialCardCount(string id, TAG_PREMIUM premium, int variantId) => Trials.TryGetValue((id, premium), out int count) ? count : 0;
     public DeckRuleset Rules = new DeckRuleset();
     public DeckRuleset GetDeckRuleset() => Rules;
     public PegasusShared.FormatType Theme = PegasusShared.FormatType.FT_STANDARD;
@@ -143,6 +149,14 @@ public sealed class TestDisplay : CollectionPageManager
     public override TestDisplay GetPageManager() => this;
     public void RefreshCurrentPageContents() { PageRefreshes++; }
 }
+public sealed class CollectionSearch
+{
+    public bool Active;
+    public string Text = "";
+    public bool IsActive() => Active;
+    public string GetText() => Text;
+    public void SetText(string text) { Text = text; }
+}
 public class CollectibleDisplay
 {
     public delegate void CollectionActorsReadyCallback(List<CollectionCardActors> actors, List<ICollectible> other, object data);
@@ -150,13 +164,20 @@ public class CollectibleDisplay
     public bool IsReady() => Ready;
     public bool BookOpened = true;
     public bool IsBookOpened() => BookOpened;
+    public CraftingTray m_craftingTray = new CraftingTray();
+    public CollectionSearch m_search = new CollectionSearch();
     public virtual CollectionPageManager GetPageManager() => this as CollectionPageManager;
     public int SearchCalls;
     public bool IgnoreSearch;
     public string LastSearch;
     public virtual void FilterBySearchText(string text)
     {
+        if (m_craftingTray == null) throw new System.NullReferenceException("m_craftingTray");
+        if (m_search == null) throw new System.NullReferenceException("m_search");
         SearchCalls++; LastSearch = text;
+        string previous = m_search.GetText();
+        m_search.SetText(text);
+        if (previous == text) return;
         if (!IgnoreSearch && this is TestDisplay display && display.m_cardsCollection is CollectibleCardFilter filter) filter.FilterSearchText(text);
     }
     public CollectionUtils.ViewMode ViewMode;
@@ -380,6 +401,8 @@ public sealed class Actor : UnityEngine.Component
     public GemObject GetHealthObject() => HealthGem;
     public void SetPremium(TAG_PREMIUM premium) { Premium = premium; }
     public TAG_PREMIUM GetPremium() => Premium;
+    public int VariantId;
+    public int GetVariantID() => VariantId;
     public void SetEntityDef(EntityDef def) { Def = def; }
     public EntityDef GetEntityDef() => Def;
     public void UpdateAllComponents()
@@ -749,21 +772,54 @@ public class CollectionInputMgr
         DropCalls++;
         LastDropCanceled = canceled;
         if (!canceled && OverDeck && Held != null)
-            CollectionDeckTray.Get().AddCard(Held.Definition, Held.Premium, true, null, new[] { DeckRule.RuleType.DEATHKNIGHT_RUNE_LIMIT });
+            CollectionDeckTray.Get().AddCard(Held.Definition, Held.Premium, 0, true, null, new[] { DeckRule.RuleType.DEATHKNIGHT_RUNE_LIMIT });
         HoldingCard = false;
         Held = null;
         CollectionDraggableCardDropped?.Invoke();
     }
 }
+public struct TPremiumVariantCombination
+{
+    public TAG_PREMIUM m_premium;
+    public int m_premiumVariantId;
+    public TPremiumVariantCombination(TAG_PREMIUM premium, int premiumVariantId)
+    {
+        m_premium = premium;
+        m_premiumVariantId = premiumVariantId;
+    }
+}
+public class CollectionDeckSlot
+{
+    private System.Collections.Generic.Dictionary<TPremiumVariantCombination, int> m_count = new System.Collections.Generic.Dictionary<TPremiumVariantCombination, int>();
+    public TAG_PREMIUM PreferredPremium { get; }
+    public TAG_PREMIUM UnPreferredPremium { get; }
+    public void GetPreferredPremiumVariant(out TAG_PREMIUM premium, out int premiumVariantId) { premium = TAG_PREMIUM.NORMAL; premiumVariantId = 0; }
+    public void GetUnpreferredPremiumVariant(out TAG_PREMIUM premium, out int premiumVariantId) { premium = TAG_PREMIUM.NORMAL; premiumVariantId = 0; }
+    public void AddCard(int count, TAG_PREMIUM premium, int premiumVariantId = 0)
+    {
+        var key = new TPremiumVariantCombination(premium, premiumVariantId);
+        m_count[key] = m_count.TryGetValue(key, out int current) ? current + count : count;
+    }
+    public void SetCount(int count, TAG_PREMIUM premium, int premiumVariantId = 0)
+        => m_count[new TPremiumVariantCombination(premium, premiumVariantId)] = count;
+}
 public sealed class CollectionDraggableCardVisual
 {
     public EntityDef Definition;
     public TAG_PREMIUM Premium;
-    public object Slot;
+    public int PremiumVariantId;
+    public CollectionDeckSlot Slot;
     public CollectionUtils.ViewMode ViewMode;
     public EntityDef GetCurrentlyShowingEntityDef() => Definition;
-    public object GetSlot() => Slot;
+    public CollectionDeckSlot GetSlot() => Slot;
     public CollectionUtils.ViewMode GetVisualType() => ViewMode;
+    public bool ChangeActor(Actor actor, CollectionUtils.ViewMode vtype, TAG_PREMIUM premium, int premiumVariantId)
+    {
+        Premium = premium;
+        PremiumVariantId = premiumVariantId;
+        ViewMode = vtype;
+        return true;
+    }
 }
 public sealed class Box
 {
@@ -921,30 +977,34 @@ public sealed class CraftingTray
 public sealed class CraftingManager
 {
     public static CraftingManager Instance = new CraftingManager();
+    public static bool IsInitialized => Instance != null;
     public static CraftingManager Get() => Instance;
     public static bool GetIsInCraftingMode() => false;
     public CraftingPendingTransaction Transaction = new CraftingPendingTransaction();
-    public CraftingPendingTransaction ServerTransaction;
+    public CraftingPendingTransaction m_pendingServerTransaction;
+    public CraftingPendingTransaction ServerTransaction { get => m_pendingServerTransaction; set => m_pendingServerTransaction = value; }
     public Actor Shown;
     public bool Cancelling;
     public int Dust, CloseCalls;
     public sealed class CardValue { public int OverrideEvent; }
     public int RefundEvent = 1;
-    public static CardValue GetCardValue(string id, TAG_PREMIUM premium) => new CardValue { OverrideEvent = Get().RefundEvent };
+    public static CardValue GetCardValue(string id, TAG_PREMIUM premium, int variantId) => new CardValue { OverrideEvent = Get().RefundEvent };
     public string SubmittedCardId;
     public CraftingPendingTransaction Submitted;
     public Dictionary<TAG_PREMIUM, int> SellValues = new Dictionary<TAG_PREMIUM, int>
         { [TAG_PREMIUM.NORMAL] = 5, [TAG_PREMIUM.GOLDEN] = 50, [TAG_PREMIUM.DIAMOND] = 100, [TAG_PREMIUM.SIGNATURE] = 100 };
     public bool IsCancelling() => Cancelling;
     public bool IsCardShowing() => Shown != null;
-    public bool GetShownCardInfo(out EntityDef def, out TAG_PREMIUM premium)
-    { def = Shown?.Def; premium = Shown?.Premium ?? TAG_PREMIUM.NORMAL; return def != null; }
+    public bool GetShownCardInfo(out EntityDef def, out TAG_PREMIUM premium, out int variantId)
+    { def = Shown?.Def; premium = Shown?.Premium ?? TAG_PREMIUM.NORMAL; variantId = Shown?.VariantId ?? 0; return def != null; }
     public CraftingPendingTransaction GetPendingClientTransaction() => Transaction;
-    public CraftingPendingTransaction GetPendingServerTransaction() => ServerTransaction;
-    public bool IsPendingTransactionForCard(string id) => Transaction?.CardID == id;
-    public int GetNumOwnedIncludePending(string id, TAG_PREMIUM? premium)
-        => (CollectionManager.Get().GetCard(id, premium.Value)?.OwnedCount ?? 0) + Transaction.GetTransactionAmount(premium.Value);
-    public bool TryGetCardSellValue(string id, TAG_PREMIUM premium, out int sell) => SellValues.TryGetValue(premium, out sell);
+    public CraftingPendingTransaction GetPendingServerTransaction() => m_pendingServerTransaction;
+    public bool IsPendingTransactionForCard(string id)
+        => Transaction != null && (Transaction.CardID == id || (GameUtils.IsClassicCard(id) && Transaction.CardID == GameUtils.GetLegacyCounterpartCardId(id)));
+    public int GetNumOwnedIncludePending(string id, TAG_PREMIUM? premium, int variantId)
+        => (CollectionManager.Get().GetCard(id, premium.Value, variantId)?.OwnedCount ?? 0)
+            + (IsPendingTransactionForCard(id) ? Transaction.GetTransactionAmount(premium.Value) : 0);
+    public bool TryGetCardSellValue(string id, TAG_PREMIUM premium, int variantId, out int sell) => SellValues.TryGetValue(premium, out sell);
     public void AdjustUnCommitedArcaneDustChanges(int amount) => Dust += amount;
     public bool CancelCraftMode()
     { CloseCalls++; SubmittedCardId = Transaction.CardID; Submitted = Transaction; Transaction = null; Cancelling = true; return true; }
@@ -955,9 +1015,25 @@ public sealed class CraftingManager
     }
     public void CompleteClose() { Cancelling = false; Shown = null; }
     public void DisenchantButtonPressed() { }
-    public void OnCardDisenchanted(Network.CardSaleResult result) { }
+    public void OnCardDisenchanted(Network.CardSaleResult result) { m_pendingServerTransaction = null; }
 }
-public static class Network { public static bool LoggedIn = true; public static bool IsLoggedIn() => LoggedIn; public sealed class CardSaleResult { public string AssetName; } }
+public sealed class Network
+{
+    public static Network Instance = new Network();
+    public static Network Get() => Instance;
+    public static bool LoggedIn = true;
+    public static bool IsLoggedIn() => LoggedIn;
+    public readonly List<(CraftingPendingTransaction Tx, int ExpectedCost, int Normal, int Golden, int Signature, int Diamond)> SentTransactions
+        = new List<(CraftingPendingTransaction, int, int, int, int, int)>();
+    public void CraftingTransaction(CraftingPendingTransaction transaction, int expectedTransactionCost, int normalOwned, int goldenOwned, int signatureOwned, int diamondOwned)
+        => SentTransactions.Add((transaction, expectedTransactionCost, normalOwned, goldenOwned, signatureOwned, diamondOwned));
+    public sealed class CardSaleResult
+    {
+        public enum SaleResult { CARD_WAS_SOLD, CARD_WAS_BOUGHT, CARD_WAS_UPGRADED, GENERIC_FAILURE, COUNT_MISMATCH }
+        public string AssetName;
+        public SaleResult Action = SaleResult.CARD_WAS_SOLD;
+    }
+}
 public class CollectibleCardFilter
 {
     public System.Func<string, List<CollectibleCard>> Query;

@@ -11,6 +11,7 @@ namespace BetterCollectionManager
             internal string Id;
             internal EntityDef Definition;
             internal TAG_PREMIUM Premium;
+            internal int VariantId;
             internal int Count;
             internal bool HighestQuality;
             internal int DisplayCount => SideboardOwnerId == "JAIL_397" ? 10 : Count;
@@ -82,18 +83,29 @@ namespace BetterCollectionManager
                 if (def == null) throw new InvalidOperationException("Card data is still loading: " + slot.CardID);
                 foreach (TAG_PREMIUM premium in new[] { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE })
                 {
-                    int count = slot.GetCount(premium);
+                    int count = slot.GetCountAllVariants(premium);
                     if (count <= 0) continue;
                     TAG_PREMIUM exported = quality switch {
                         DeckImageQuality.Normal => TAG_PREMIUM.NORMAL, DeckImageQuality.Golden => TAG_PREMIUM.GOLDEN,
                         DeckImageQuality.Highest => TAG_PREMIUM.NORMAL,
                         _ => premium
                     };
+                    int variantId = 0;
+                    if (quality == DeckImageQuality.Deck && slot.GetCount(premium, 0) <= 0)
+                    {
+                        slot.GetPreferredPremiumVariant(out TAG_PREMIUM prefPrem, out int prefVar);
+                        if (prefPrem == premium) variantId = prefVar;
+                        else
+                        {
+                            slot.GetUnpreferredPremiumVariant(out TAG_PREMIUM unprefPrem, out int unprefVar);
+                            if (unprefPrem == premium) variantId = unprefVar;
+                        }
+                    }
                     Card existing = section.Cards.Find(card => card.Id == slot.CardID && card.Premium == exported);
                     if (existing != null) existing.Count += count;
                     else
                     {
-                        var card = new Card { Id = slot.CardID, Definition = def.Clone(), Premium = exported, Count = count, HighestQuality = quality == DeckImageQuality.Highest };
+                        var card = new Card { Id = slot.CardID, Definition = def.Clone(), Premium = exported, VariantId = variantId, Count = count, HighestQuality = quality == DeckImageQuality.Highest };
                         if (includePrices) ReadPrice(card);
                         section.Cards.Add(card);
                     }
@@ -111,15 +123,15 @@ namespace BetterCollectionManager
         {
             try
             {
-                CollectibleCard normal = CollectionManager.Get()?.GetCard(card.Id, TAG_PREMIUM.NORMAL);
+                CollectibleCard normal = CollectionManager.Get()?.GetCard(card.Id, TAG_PREMIUM.NORMAL, 0);
                 // Reward-only cards can be missing from the normal collection
                 // index. Check native eligibility before reading the rarity's
                 // generic dust price, even when there is no normal catalog tile.
                 bool craftable = normal != null ? normal.IsCraftable
-                    : CraftingUI.IsCraftingEventForCardActive(card.Id, TAG_PREMIUM.NORMAL, out _)
-                        && FixedRewardsMgr.Get().CanCraftCard(card.Id, TAG_PREMIUM.NORMAL);
+                    : CraftingUI.IsCraftingEventForCardActive(card.Id, TAG_PREMIUM.NORMAL, 0, out _)
+                        && FixedRewardsMgr.Get().CanCraftCard(card.Id, TAG_PREMIUM.NORMAL, 0);
                 if (!craftable) { card.Uncraftable = true; return; }
-                var value = CraftingManager.GetCardValue(card.Id, TAG_PREMIUM.NORMAL);
+                var value = CraftingManager.GetCardValue(card.Id, TAG_PREMIUM.NORMAL, 0);
                 if (value != null) card.NormalCraftCost = Math.Max(0, value.GetBuyValue());
             }
             catch (Exception ex) { DebugLog.Warning("Deck image pricing unavailable for " + card.Id + ": " + ex.Message); }

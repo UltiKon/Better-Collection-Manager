@@ -119,7 +119,7 @@ internal static partial class Program
             current = CollectionInputMgr.Get();
             current.NativeGrab(outside.Visual);
             current.OverDeck = deckTile;
-            if (deckTile) current.Held.Slot = new object();
+            if (deckTile) current.Held.Slot = new CollectionDeckSlot();
             Input.LeftReleased = true;
             Check((bool)InvokeQualityHook("HeldReleasePatch", "Prefix", current) && current.DropCalls == 0,
                 "Drops outside the deck and dragging an existing deck slot must retain native handling");
@@ -138,5 +138,120 @@ internal static partial class Program
         Check(stale.Tray.Added.Count == 0 && ButtonListMenu.Visible == null,
             "A canceled stale drag must never open a selector or insert later");
         Input.LeftReleased = false;
+        CheckDeckSlotQualityHooks();
+    }
+
+    private static void CheckDeckSlotQualityHooks()
+    {
+        TAG_PREMIUM[] savedOrder = (TAG_PREMIUM[])PreferredPremiumPrefs.Order.Clone();
+        try
+        {
+            PreferredPremiumPrefs.Order = new[] { TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.NORMAL };
+            var harmony = new HarmonyLib.Harmony();
+            QualityDeckInputPatches.Install(harmony);
+            Check(harmony.Patched.Count == 5, "QualityDeckInputPatches.Install must patch all 5 deck slot quality hooks");
+
+            // Golden added first, then Normal: must keep Golden and remove Normal first.
+            var goldThenNormal = new CollectionDeckSlot();
+            goldThenNormal.AddCard(1, TAG_PREMIUM.GOLDEN, 0);
+            goldThenNormal.AddCard(1, TAG_PREMIUM.NORMAL, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(goldThenNormal, true, out TAG_PREMIUM pref, out int prefVar)
+                && pref == TAG_PREMIUM.GOLDEN && prefVar == 0,
+                "Slot with Golden then Normal must display Golden as preferred");
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(goldThenNormal, false, out TAG_PREMIUM unpref, out int unprefVar)
+                && unpref == TAG_PREMIUM.NORMAL && unprefVar == 0,
+                "Slot with Golden then Normal must remove Normal before Golden");
+
+            // Normal added first, then Golden: insertion order must not invert either choice.
+            var normalThenGold = new CollectionDeckSlot();
+            normalThenGold.AddCard(1, TAG_PREMIUM.NORMAL, 0);
+            normalThenGold.AddCard(1, TAG_PREMIUM.GOLDEN, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(normalThenGold, true, out pref, out prefVar)
+                && pref == TAG_PREMIUM.GOLDEN && prefVar == 0,
+                "Slot with Normal then Golden must still display Golden as preferred");
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(normalThenGold, false, out unpref, out unprefVar)
+                && unpref == TAG_PREMIUM.NORMAL && unprefVar == 0,
+                "Slot with Normal then Golden must still remove Normal first");
+
+            // Signature + Golden: remove Golden first, keep Signature.
+            var sigAndGold = new CollectionDeckSlot();
+            sigAndGold.AddCard(1, TAG_PREMIUM.SIGNATURE, 0);
+            sigAndGold.AddCard(1, TAG_PREMIUM.GOLDEN, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(sigAndGold, false, out unpref, out _)
+                && unpref == TAG_PREMIUM.GOLDEN,
+                "Slot with Signature and Golden must remove Golden before Signature");
+
+            // Diamond + Signature respects user quality priority order.
+            var diaAndSig = new CollectionDeckSlot();
+            diaAndSig.AddCard(1, TAG_PREMIUM.DIAMOND, 0);
+            diaAndSig.AddCard(1, TAG_PREMIUM.SIGNATURE, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(diaAndSig, true, out pref, out _) && pref == TAG_PREMIUM.DIAMOND
+                && QualityDeckInput.TryPickSlotPremiumVariant(diaAndSig, false, out unpref, out _) && unpref == TAG_PREMIUM.SIGNATURE,
+                "Default order Diamond > Signature must remove Signature before Diamond");
+
+            PreferredPremiumPrefs.SetPriority(0, TAG_PREMIUM.SIGNATURE);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(diaAndSig, true, out pref, out _) && pref == TAG_PREMIUM.SIGNATURE
+                && QualityDeckInput.TryPickSlotPremiumVariant(diaAndSig, false, out unpref, out _) && unpref == TAG_PREMIUM.DIAMOND,
+                "Custom order Signature > Diamond must remove Diamond before Signature");
+            PreferredPremiumPrefs.Order = new[] { TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.NORMAL };
+
+            // Zeroed dictionary entries after removal must be skipped.
+            var afterRemove = new CollectionDeckSlot();
+            afterRemove.SetCount(0, TAG_PREMIUM.NORMAL, 0);
+            afterRemove.AddCard(1, TAG_PREMIUM.GOLDEN, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(afterRemove, false, out unpref, out _) && unpref == TAG_PREMIUM.GOLDEN,
+                "Zeroed-out dictionary entries must be ignored when choosing remaining quality");
+
+            // Empty slot must fall through to native fallback.
+            var emptySlot = new CollectionDeckSlot();
+            Check(!QualityDeckInput.TryPickSlotPremiumVariant(emptySlot, false, out _, out _),
+                "Empty deck slot must return false so native fallback runs");
+
+            // Two Signature variants: preferred keeps higher VariantID, unpreferred removes lower VariantID.
+            var twoVariants = new CollectionDeckSlot();
+            twoVariants.AddCard(1, TAG_PREMIUM.SIGNATURE, 1);
+            twoVariants.AddCard(1, TAG_PREMIUM.SIGNATURE, 0);
+            Check(QualityDeckInput.TryPickSlotPremiumVariant(twoVariants, true, out pref, out prefVar)
+                && pref == TAG_PREMIUM.SIGNATURE && prefVar == 1
+                && QualityDeckInput.TryPickSlotPremiumVariant(twoVariants, false, out unpref, out unprefVar)
+                && unpref == TAG_PREMIUM.SIGNATURE && unprefVar == 0,
+                "Same-quality alternate variants must keep higher VariantID and remove lower VariantID first");
+
+            // Dragging a deck slot mixing alternate Signature variantId=1 with Normal variantId=0 must align held variantId to 0.
+            var mixedVariantSlot = new CollectionDeckSlot();
+            mixedVariantSlot.AddCard(1, TAG_PREMIUM.SIGNATURE, 1);
+            mixedVariantSlot.AddCard(1, TAG_PREMIUM.NORMAL, 0);
+            var held = new CollectionDraggableCardVisual { Slot = mixedVariantSlot };
+            int dragVariant = 1;
+            QualityDeckInput.AlignHeldSlotVariant(held, CollectionUtils.ViewMode.CARDS, TAG_PREMIUM.NORMAL, ref dragVariant);
+            Check(dragVariant == 0, "Dragging unpreferred Normal out of a mixed-variant slot must align VariantID to Normal's 0");
+
+            int nonSlotVariant = 2;
+            QualityDeckInput.AlignHeldSlotVariant(new CollectionDraggableCardVisual { Slot = null }, CollectionUtils.ViewMode.CARDS, TAG_PREMIUM.SIGNATURE, ref nonSlotVariant);
+            Check(nonSlotVariant == 2, "Collection drags without a deck slot must keep their original VariantID");
+
+            // Invoke Harmony prefix helpers directly to verify out/ref propagation.
+            MethodInfo unprefVarPrefix = typeof(QualityDeckInputPatches).GetMethod("SlotUnpreferredVariantPrefix", BindingFlags.Static | BindingFlags.NonPublic);
+            object[] unprefArgs = { goldThenNormal, TAG_PREMIUM.GOLDEN, 9 };
+            bool runOriginal = (bool)unprefVarPrefix.Invoke(null, unprefArgs);
+            Check(!runOriginal && (TAG_PREMIUM)unprefArgs[1] == TAG_PREMIUM.NORMAL && (int)unprefArgs[2] == 0,
+                "SlotUnpreferredVariantPrefix must short-circuit with Normal variant 0");
+
+            MethodInfo prefPropPrefix = typeof(QualityDeckInputPatches).GetMethod("SlotPreferredPremiumPrefix", BindingFlags.Static | BindingFlags.NonPublic);
+            object[] prefPropArgs = { normalThenGold, TAG_PREMIUM.NORMAL };
+            runOriginal = (bool)prefPropPrefix.Invoke(null, prefPropArgs);
+            Check(!runOriginal && (TAG_PREMIUM)prefPropArgs[1] == TAG_PREMIUM.GOLDEN,
+                "SlotPreferredPremiumPrefix must short-circuit with Golden");
+
+            MethodInfo unprefPropPrefix = typeof(QualityDeckInputPatches).GetMethod("SlotUnpreferredPremiumPrefix", BindingFlags.Static | BindingFlags.NonPublic);
+            object[] unprefPropArgs = { goldThenNormal, TAG_PREMIUM.GOLDEN };
+            runOriginal = (bool)unprefPropPrefix.Invoke(null, unprefPropArgs);
+            Check(!runOriginal && (TAG_PREMIUM)unprefPropArgs[1] == TAG_PREMIUM.NORMAL,
+                "SlotUnpreferredPremiumPrefix must short-circuit with Normal");
+        }
+        finally
+        {
+            PreferredPremiumPrefs.Order = savedOrder;
+        }
     }
 }

@@ -13,7 +13,6 @@ namespace BetterCollectionManager
         private BoxMenuButton m_button;
         internal WidgetTemplate EventWidget { get; private set; }
         private bool m_requested, m_interactable = true;
-        private bool m_controllerEnabled = true;
         private bool m_reportedReady;
 
         internal static StaticDarkmoonButton Find(LuckyDrawButtonController controller)
@@ -30,13 +29,10 @@ namespace BetterCollectionManager
             }
             replacement.m_requested = true;
             replacement.Refresh();
-            // Hub's ready callback registers on GetWidget(); Box also queries
-            // GetButton(). Supply the event widget before dispatching readiness.
-            controller.OnReady?.Invoke();
             if (!replacement.m_reportedReady)
             {
                 replacement.m_reportedReady = true;
-                DebugLog.Msg("Hub: static Darkmoon ready callbacks completed with empty event widget; animated entry suppressed");
+                DebugLog.Msg("Hub: static Darkmoon entry ready with empty event widget; animated entry suppressed");
             }
             return replacement;
         }
@@ -84,12 +80,6 @@ namespace BetterCollectionManager
             }
         }
 
-        internal void SetControllerEnabled(bool enabled)
-        {
-            m_controllerEnabled = enabled;
-            Refresh();
-        }
-
         internal void Relay(string eventName)
         {
             if (eventName == "DISABLE_INTERACTION") m_interactable = false;
@@ -134,19 +124,35 @@ namespace BetterCollectionManager
             if (m_button.IsEnabled() != enabled) m_button.SetEnabled(enabled);
         }
 
+        internal static bool TryGetPreferredOffer(LuckyDrawManager manager, out int id)
+        {
+            id = 0;
+            if (manager == null || manager.IsDataDirty()) return false;
+            var states = manager.GetOrderedActiveStates();
+            if (states == null) return false;
+            foreach (LuckyDrawBoxState state in states)
+            {
+                if (state?.DataModel == null) continue;
+                int boxId = state.DataModel.BoxId;
+                if (manager.GetTimeRemainingForLuckyDraw(boxId) <= TimeSpan.Zero) continue;
+                if (!manager.LuckyDrawEnabled(boxId)) return false;
+                id = boxId;
+                return true;
+            }
+            return false;
+        }
+
         private bool TryGetOffer(out int id)
         {
             id = 0;
-            if (!m_requested || !m_controllerEnabled || m_controller == null) return false;
+            if (!m_requested || m_controller == null) return false;
             Box box = Box.Get();
             SceneMgr scene = SceneMgr.Get();
             if (box == null || scene == null || scene.GetMode() != SceneMgr.Mode.HUB
                 || !box.ShouldBeShowingState(Box.State.HUB_WITH_DRAWER)) return false;
             var railroad = box.GetRailroadManager();
             if (railroad == null || railroad.ShouldHideButtonType(Box.ButtonType.LUCKY_DRAW)) return false;
-            LuckyDrawManager manager = LuckyDrawManager.Get();
-            return manager != null && !manager.IsDataDirty()
-                && manager.GetPreferredLuckyDrawID(out id) && manager.LuckyDrawEnabled(id);
+            return TryGetPreferredOffer(LuckyDrawManager.Get(), out id);
         }
 
         internal void Open()

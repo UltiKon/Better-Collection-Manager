@@ -42,9 +42,8 @@ namespace BetterCollectionManager
             foreach (string id in BrowserEditions(member))
             {
                 var variants = new List<CollectibleCard>();
-                foreach (var premium in ComponentPremiums)
+                foreach (var card in CardsById(manager, id))
                 {
-                    var card = manager.GetCard(id, premium);
                     if (card == null || !GameUtils.IsCardValidForFormat(PackageViewState.Format, card.GetEntityDef())
                         || deck != null && !GameUtils.IsCardValidForFormat(deck.FormatType, card.GetEntityDef())
                         || !ExpansionFilterState.Matches(card)) continue;
@@ -66,7 +65,7 @@ namespace BetterCollectionManager
             {
                 var variants = ComponentCards(package, member.Id);
                 EntityDef definition = variants.Count > 0 ? variants[0].GetEntityDef()
-                    : CollectionManager.Get()?.GetCard(member.Id, TAG_PREMIUM.NORMAL)?.GetEntityDef() ?? DefLoader.Get()?.GetEntityDef(member.Id);
+                    : CollectionManager.Get()?.GetCard(member.Id, TAG_PREMIUM.NORMAL, 0)?.GetEntityDef() ?? DefLoader.Get()?.GetEntityDef(member.Id);
                 if (definition == null) continue;
                 var classes = new List<TAG_CLASS>(); definition.GetClasses(classes);
                 if (classes.Contains(TAG_CLASS.NEUTRAL)) continue;

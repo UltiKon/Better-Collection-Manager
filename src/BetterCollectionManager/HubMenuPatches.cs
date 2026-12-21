@@ -45,9 +45,9 @@ namespace BetterCollectionManager
             if (HubMenuSettings.StaticDarkmoonButton)
                 s_darkmoonInstalled = InstallGroup(harmony, new[]
                 {
+                    Hook(typeof(LuckyDrawButtonController), "LoadLuckyDrawButton", nameof(DarkmoonLoad)),
                     Hook(typeof(LuckyDrawButtonController), "Show", nameof(DarkmoonShow)),
                     Hook(typeof(LuckyDrawButtonController), "Hide", nameof(DarkmoonHide)),
-                    Hook(typeof(LuckyDrawButtonController), "SetEnable", nameof(DarkmoonEnable)),
                     Hook(typeof(LuckyDrawButtonController), "RelayTriggerEvent", nameof(DarkmoonRelay)),
                     Hook(typeof(LuckyDrawButtonController), "GetButton", nameof(DarkmoonGetButton)),
                     Hook(typeof(LuckyDrawButtonController), "GetWidget", nameof(DarkmoonGetWidget)),
@@ -110,11 +110,15 @@ namespace BetterCollectionManager
                 && !(PopupDisplayManager.Get()?.IsShowing ?? true);
         }
 
-        internal static bool DarkmoonShow(LuckyDrawButtonController __instance, bool ___m_isEnabled)
+        internal static bool DarkmoonLoad(LuckyDrawButtonController __instance)
+        {
+            return !s_darkmoonInstalled || s_darkmoonFallback || !HubMenuSettings.StaticDarkmoonButton
+                || Box.Get() == null || Box.Get().m_luckyDrawButtonController != __instance;
+        }
+        internal static bool DarkmoonShow(LuckyDrawButtonController __instance)
         {
             if (!s_darkmoonInstalled || s_darkmoonFallback || !HubMenuSettings.StaticDarkmoonButton
                 || Box.Get() == null || Box.Get().m_luckyDrawButtonController != __instance) return true;
-            if (!___m_isEnabled) return false;
             try { StaticDarkmoonButton.Show(__instance); return false; }
             catch (Exception ex)
             {
@@ -128,8 +132,6 @@ namespace BetterCollectionManager
         }
         internal static void DarkmoonHide(LuckyDrawButtonController __instance)
             => StaticDarkmoonButton.Find(__instance)?.Hide();
-        internal static void DarkmoonEnable(LuckyDrawButtonController __instance, bool enabled)
-            => StaticDarkmoonButton.Find(__instance)?.SetControllerEnabled(enabled);
         internal static void DarkmoonRelay(LuckyDrawButtonController __instance, string eventName)
             => StaticDarkmoonButton.Find(__instance)?.Relay(eventName);
         internal static bool DarkmoonGetButton(LuckyDrawButtonController __instance, ref LuckyDrawButton __result)

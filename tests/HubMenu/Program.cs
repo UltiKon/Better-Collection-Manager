@@ -67,24 +67,20 @@ internal static class Program
     {
         Box box = NewBox();
         var controller = box.m_luckyDrawButtonController;
-        int ready = 0;
         int opened = 0;
         Widget.EventListenerDelegate listener = name => { if (name == "LUCKY_DRAW_OPENED") opened++; };
-        controller.OnReady += () =>
-        {
-            // This is the callback that threw in the supplied live-client log.
-            controller.GetWidget().RegisterEventListener(listener);
-            Check(controller.GetButton() == null, "Ready callbacks must have an event widget without animated button art");
-            ready++;
-        };
         LuckyDrawManager.Instance.Dirty = true;
+        controller.LoadLuckyDrawButton();
+        Check(controller.AssetLoads == 0, "Preload must bypass native animated button cycler loading");
         controller.Show();
         var replacement = StaticDarkmoonButton.Find(controller);
         BoxMenuButton button = controller.GetComponentsInChildren<BoxMenuButton>(true).Single();
         Check(replacement != null && controller.AssetLoads == 0, "Startup must bypass native animated prefab loading");
+        Check(controller.GetButton() == null, "Static replacement must not expose an animated native button");
         Widget widget = controller.GetWidget();
+        widget.RegisterEventListener(listener);
         Check(widget == replacement.EventWidget && replacement.EventWidget.Initialized,
-            "The ready callback must receive the initialized, empty event widget");
+            "GetWidget must supply the initialized, empty event widget");
         Check(widget.GetComponentsInChildren<Renderer>(true).Length == 0
             && widget.GetComponentsInChildren<Collider>(true).Length == 0,
             "The event widget must not contain presentation or input components");
@@ -132,19 +128,19 @@ internal static class Program
         controller.Hide(); replacement.Refresh();
         Check(!button.gameObject.activeSelf && button.m_TextMesh.Hidden, "Hidden controller must also hide separately rendered caption surfaces");
         controller.Show(); controller.Show();
-        Check(ready == 3 && controller.AssetLoads == 0 && controller.GetComponentsInChildren<BoxMenuButton>(true).Length == 1,
-            "Repeated show must reuse one button and preserve ready callbacks without loading art");
+        Check(controller.AssetLoads == 0 && controller.GetComponentsInChildren<BoxMenuButton>(true).Length == 1,
+            "Repeated show must reuse one button without loading art");
         int before = opened;
         button.Release();
         Check(opened == before + 1 && controller.GetWidget() == widget
             && controller.GetComponentsInChildren<WidgetTemplate>(true).Length == 1,
-            "Repeated ready callbacks must reuse one widget and not duplicate the native listener");
+            "Repeated show must reuse one widget and not duplicate the native listener");
         controller.GetWidget().RemoveEventListener(listener);
         button.Release();
         Check(opened == before + 1, "Hub teardown must be able to remove its widget listener");
-        controller.SetEnable(false); controller.Show();
-        Check(!button.gameObject.activeSelf, "Disabled controller must not reveal the replacement");
-        controller.SetEnable(true); controller.Show();
+        LuckyDrawManager.Instance.Remaining = TimeSpan.Zero; replacement.Refresh();
+        Check(!button.gameObject.activeSelf, "Expired offer must hide the static entry");
+        LuckyDrawManager.Instance.Remaining = TimeSpan.FromHours(1); replacement.Refresh();
         SceneMgr.Instance.Current = SceneMgr.Mode.COLLECTIONMANAGER; replacement.Refresh();
         Check(!button.gameObject.activeSelf, "Entry must be hidden outside the hub");
         SceneMgr.Instance.Current = SceneMgr.Mode.HUB;

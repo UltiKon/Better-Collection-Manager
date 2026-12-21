@@ -16,10 +16,15 @@ namespace BetterCollectionManager
         private static CollectibleCardClassFilter s_filter;
         private static List<List<CollectibleCard>> s_lists;
         private static Session s_session;
-        private static bool s_knownRemoval, s_refreshing, s_confirmation, s_installed;
+        private static bool s_knownRemoval, s_refreshing, s_confirmation, s_installed, s_skipUpdateResults;
+        private static int s_inCardSale;
+        private static Network.CardSaleResult s_saleResult;
+        private static List<CollectionManager.CardModification> s_lastChanges;
         private static readonly TAG_PREMIUM[] Premiums =
             { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE };
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        internal static bool IsInCardSale => s_inCardSale > 0;
 
         internal static void Install(HarmonyLib.Harmony harmony)
         {
@@ -31,6 +36,9 @@ namespace BetterCollectionManager
                 MethodInfo changes = AccessTools.Method(typeof(CollectionManager), "OnCardsModified");
                 if (changes == null) throw new MissingMethodException("CollectionManager.OnCardsModified");
                 harmony.Patch(changes, prefix: Hook(nameof(ChangesPrefix)), finalizer: Hook(nameof(ChangesFinalizer)));
+                MethodInfo cardSale = AccessTools.Method(typeof(CollectionManager), "OnCardSale");
+                if (cardSale == null) throw new MissingMethodException("CollectionManager.OnCardSale");
+                harmony.Patch(cardSale, prefix: Hook(nameof(CardSalePrefix)), finalizer: Hook(nameof(CardSaleFinalizer)));
                 s_installed = true;
                 DebugLog.Msg("Inspected-card removal refresh ready");
 
@@ -55,12 +63,30 @@ namespace BetterCollectionManager
 
         private static void ConfirmPrefix(Network.CardSaleResult __0)
         {
+            s_saleResult = __0;
             s_confirmation = s_session != null && __0 != null && __0.AssetName == s_session.Id;
+        }
+
+        private static void CardSalePrefix()
+        {
+            s_inCardSale++;
+            s_saleResult = null;
+        }
+
+        private static Exception CardSaleFinalizer(Exception __exception)
+        {
+            if (s_inCardSale > 0) s_inCardSale--;
+            Network.CardSaleResult result = s_saleResult;
+            s_saleResult = null;
+            if (__exception == null && result != null) DisenchantChoices.OnCardSaleResult(result);
+            else if (DisenchantChoices.HasPendingBatch) DisenchantChoices.CancelPendingReprints();
+            return __exception;
         }
 
         private static void ChangesPrefix(List<CollectionManager.CardModification> __0, out bool __state)
         {
             __state = s_knownRemoval;
+            s_lastChanges = __0;
             s_knownRemoval = IsInspectedRemoval(__0);
             if (!s_knownRemoval) s_session = null;
         }
@@ -68,6 +94,7 @@ namespace BetterCollectionManager
         private static Exception ChangesFinalizer(Exception __exception, bool __state)
         {
             s_knownRemoval = __state;
+            s_lastChanges = null;
             if (__exception != null) s_session = null;
             return __exception;
         }
@@ -84,7 +111,7 @@ namespace BetterCollectionManager
 
         internal static void Reset()
         {
-            s_filter = null; s_lists = null; s_session = null; s_confirmation = false;
+            s_filter = null; s_lists = null; s_session = null; s_confirmation = false; s_skipUpdateResults = false;
         }
 
         internal static void RecordResults(CollectibleCardClassFilter filter, IEnumerable<List<CollectibleCard>> lists)
@@ -154,6 +181,43 @@ namespace BetterCollectionManager
             return true;
         }
 
+        internal static bool IsCountOnlyRemoval()
+        {
+            List<CollectionManager.CardModification> changes = s_lastChanges;
+            if (changes == null || changes.Count == 0) return false;
+            CollectionManager manager = CollectionManager.Get();
+            var filter = CurrentFilter() as CollectibleCardFilter;
+            if (manager == null || filter == null) return false;
+            string search = typeof(CollectibleCardFilter).GetField("m_filterText", Fields)?.GetValue(filter) as string;
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                string refundToken = StableNewSearch.Token("GLUE_COLLECTION_MANAGER_SEARCH_REFUND", "refund");
+                if (!string.Equals(search.Trim(), refundToken, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            foreach (var change in changes)
+            {
+                if (change.modificationType != CollectionManager.CardModification.ModificationType.Remove
+                    || change.count <= 0 || Array.IndexOf(Premiums, change.premium) < 0) return false;
+                CollectibleCard card = manager.GetCard(change.cardID, change.premium, change.variant);
+                if (card == null) return false;
+                int playset = card.Rarity == TAG_RARITY.LEGENDARY ? 1 : 2;
+                if (card.OwnedCount < playset) return false;
+            }
+            return true;
+        }
+
+        internal static bool TryApplyInPlaceNow()
+        {
+            if (!s_knownRemoval || s_session == null || s_filter == null || !ReferenceEquals(CurrentFilter(), s_filter)) return false;
+            bool previous = s_refreshing;
+            s_refreshing = true;
+            try { return TryApply(s_filter); }
+            finally { s_refreshing = previous; }
+        }
+
+        internal static void BeginDeferredPageOnly() { s_skipUpdateResults = true; }
+        internal static void EndDeferredPageOnly() { s_skipUpdateResults = false; }
+
         internal static void BeginCollectionRefresh()
         {
             s_refreshing = s_knownRemoval || s_confirmation;
@@ -164,6 +228,7 @@ namespace BetterCollectionManager
 
         internal static bool TryApply(CollectibleCardClassFilter filter)
         {
+            if (s_skipUpdateResults && ReferenceEquals(filter, s_filter)) return true;
             Session session = s_session;
             if (!s_refreshing || session == null || !ReferenceEquals(filter, s_filter)) return false;
             try

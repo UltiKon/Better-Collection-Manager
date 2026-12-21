@@ -38,7 +38,7 @@ namespace BetterCollectionManager
         {
             if (string.IsNullOrEmpty(id)) return null;
             if (s_definitions.TryGetValue(id, out Choice choice)) return choice.Definition;
-            EntityDef definition = CollectionManager.Get()?.GetCard(id, TAG_PREMIUM.NORMAL)?.GetEntityDef()
+            EntityDef definition = CollectionManager.Get()?.GetCard(id, TAG_PREMIUM.NORMAL, 0)?.GetEntityDef()
                 ?? DefLoader.Get()?.GetEntityDef(id);
             return definition?.GetCardId() == id && Remember(definition) != null ? definition : null;
         }

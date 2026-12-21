@@ -1,0 +1,24 @@
+{
+  "tag": "0.3.3",
+  "title": "Fixed deck archiving and restoration",
+  "assets": [
+    {
+      "name": "BetterCollectionManager.dll",
+      "size": 6076416,
+      "sha256": "06653e96e1bb78ce7e873215f0c6234b2aec0ef5d7126a40ae66c819795556e9",
+      "blob": "84eb705d469a365652632948af0fa3de9a291888"
+    },
+    {
+      "name": "BetterCollectionManager-0.3.3-bepinex.zip",
+      "size": 10874529,
+      "sha256": "7fc4c386409d03ccf9c5c2e20b548a04faf846fc3c644564cf23cdf1f7977f13",
+      "blob": "827704500dc127be47c86ffcf971fadb596101dc"
+    },
+    {
+      "name": "BetterCollectionManager-0.3.3-shareable.zip",
+      "size": 10871433,
+      "sha256": "04587e5909ab4e3855cf2bf68d3d353fa41724638d9963e7a29b0d533527a6ac",
+      "blob": "4dcc081255f8a4411f881e81dda456b667e7a530"
+    }
+  ]
+}

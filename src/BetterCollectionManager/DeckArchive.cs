@@ -71,7 +71,7 @@ namespace BetterCollectionManager
                     int total = 0;
                     foreach (TAG_PREMIUM premium in new[] { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE })
                     {
-                        int count = slot.GetCount(premium); total += count;
+                        int count = slot.GetCountAllVariants(premium); total += count;
                         if (count == 0) continue;
                         string key = owner + "\t" + slot.CardID + "\t" + (int)premium;
                         if (!cards.TryGetValue(key, out var card)) cards[key] = card = new ArchivedDeck.Card { Id = slot.CardID, Owner = owner, Premium = (int)premium };
@@ -168,9 +168,9 @@ namespace BetterCollectionManager
                 ApplyMetadata(pending.Snapshot, target);
                 foreach (var card in pending.Snapshot.Cards.Where(c => c.Owner.Length == 0))
                     for (int i = 0; i < card.Count; i++)
-                        if (!target.AddCard(card.Id, (TAG_PREMIUM)card.Premium, true)) throw new InvalidOperationException("An archived card could not be restored.");
+                        if (!target.AddCard(card.Id, (TAG_PREMIUM)card.Premium, 0, true)) throw new InvalidOperationException("An archived card could not be restored.");
                 foreach (var card in pending.Snapshot.Cards.Where(c => c.Owner.Length > 0))
-                    for (int i = 0; i < card.Count; i++) target.AddCardToSideboard(card.Id, GameUtils.TranslateCardIdToDbId(card.Owner), (TAG_PREMIUM)card.Premium, true);
+                    for (int i = 0; i < card.Count; i++) target.AddCardToSideboard(card.Id, GameUtils.TranslateCardIdToDbId(card.Owner), (TAG_PREMIUM)card.Premium, 0, true);
                 target.SendChanges(CollectionDeck.ChangeSource.SaveCurrentDeck);
                 if (!target.IsSavingChanges()) Readback(pending);
             });

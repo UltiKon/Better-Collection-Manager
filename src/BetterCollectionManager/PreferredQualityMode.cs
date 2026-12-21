@@ -13,8 +13,10 @@ namespace BetterCollectionManager
     /// </summary>
     internal static class PreferredQualityMode
     {
+        private enum PendingRefresh { None, CountersOnly, PageOnly, Full }
         private static bool s_enabled;
         private static bool s_collectionListenerRegistered;
+        private static PendingRefresh s_pendingRefresh;
         private static readonly CollectionManager.DelOnCollectionChanged s_onCollectionChanged = OnCollectionChanged;
 
         private static AccessTools.FieldRef<CollectibleCardFilter, List<CollectibleCardFilter.FilterMask>> s_filterMasks;
@@ -65,6 +67,8 @@ namespace BetterCollectionManager
             }
 
             s_enabled = false;
+            s_pendingRefresh = PendingRefresh.None;
+            DisenchantChoices.CancelPendingReprints();
             InspectCollectionRefresh.Reset();
             QualityDeckInput.ResetSession();
             MixedPremiumCard.ResetSession();
@@ -337,35 +341,82 @@ namespace BetterCollectionManager
 
         private static void OnCollectionChanged()
         {
-            if (!s_enabled)
+            if (!s_enabled || InspectCollectionRefresh.IsInCardSale)
                 return;
 
             try
             {
-                InspectCollectionRefresh.BeginCollectionRefresh();
-                DebugLog.Msg("Collection changed while preferred mode ON -> refreshing filtered cards / current page");
-                CollectibleDisplay display = CollectionManager.Get()?.GetCollectibleDisplay();
-                if (display == null)
+                if (InspectCollectionRefresh.IsCountOnlyRemoval())
                 {
-                    DebugLog.Warning("OnCollectionChanged: CollectibleDisplay is null");
+                    if (s_pendingRefresh < PendingRefresh.CountersOnly)
+                        s_pendingRefresh = PendingRefresh.CountersOnly;
                     return;
                 }
-
-                CollectiblePageManager pageManager = display.GetPageManager();
-                if (pageManager == null)
+                if (InspectCollectionRefresh.TryApplyInPlaceNow())
                 {
-                    DebugLog.Warning("OnCollectionChanged: page manager is null");
+                    if (s_pendingRefresh < PendingRefresh.PageOnly)
+                        s_pendingRefresh = PendingRefresh.PageOnly;
                     return;
                 }
+                s_pendingRefresh = PendingRefresh.Full;
+            }
+            catch (Exception ex)
+            {
+                s_pendingRefresh = PendingRefresh.Full;
+                DebugLog.Exception("OnCollectionChanged classification failed", ex);
+            }
+        }
 
+        internal static void OnUpdate()
+        {
+            if (!s_enabled || s_pendingRefresh == PendingRefresh.None)
+                return;
+            if (DisenchantChoices.HasPendingBatch)
+                return;
+            if (CraftingManager.GetIsInCraftingMode()
+                || (CraftingManager.IsInitialized && CraftingManager.Get().IsCancelling()))
+                return;
+
+            CollectibleDisplay display = CollectionManager.Get()?.GetCollectibleDisplay();
+            CollectiblePageManager pageManager = display?.GetPageManager();
+            if (display == null || pageManager == null)
+            {
+                s_pendingRefresh = PendingRefresh.None;
+                return;
+            }
+            if (pageManager.ArePagesTurning())
+                return;
+
+            PendingRefresh kind = s_pendingRefresh;
+            s_pendingRefresh = PendingRefresh.None;
+            try
+            {
+                if (kind == PendingRefresh.CountersOnly)
+                {
+                    CollapsedPremiumCount.RefreshVisible();
+                    if (CollectionManager.Get()?.IsInEditMode() == true)
+                        pageManager.UpdateCurrentPageCardLocks(false);
+                    DebugLog.Msg("Collection count-only refresh applied (skipped page rebuild)");
+                    return;
+                }
+                if (kind == PendingRefresh.PageOnly)
+                {
+                    InspectCollectionRefresh.BeginDeferredPageOnly();
+                    try
+                    {
+                        pageManager.RefreshCurrentPageContents();
+                        DebugLog.Msg("Scoped page refresh applied (skipped full collection rebuild)");
+                    }
+                    finally { InspectCollectionRefresh.EndDeferredPageOnly(); }
+                    return;
+                }
                 pageManager.RefreshCurrentPageContents();
                 DebugLog.Msg("Page refresh triggered (RefreshCurrentPageContents)");
             }
             catch (Exception ex)
             {
-                DebugLog.Exception("OnCollectionChanged refresh failed", ex);
+                DebugLog.Exception("Deferred collection refresh failed", ex);
             }
-            finally { InspectCollectionRefresh.EndCollectionRefresh(); }
         }
     }
 }

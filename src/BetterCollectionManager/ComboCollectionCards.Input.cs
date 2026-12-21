@@ -70,7 +70,7 @@ namespace BetterCollectionManager
                 if (rules == null) continue;
                 foreach (CollectibleCard variant in variants)
                 {
-                    rules.CanAddToDeck(request.Definition, variant.PremiumType, request.Context,
+                    rules.CanAddToDeck(request.Definition, variant.PremiumType, variant.VariantId, request.Context,
                         out List<RuleInvalidReason> reasons, out List<DeckRule> broken, Array.Empty<DeckRule.RuleType>());
                     if (broken == null) continue;
                     for (int i = 0; i < broken.Count; i++)

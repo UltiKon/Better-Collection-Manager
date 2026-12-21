@@ -28,6 +28,7 @@ namespace BetterCollectionManager
     internal enum FilterModeBehavior { Hidden, Category, Expression }
     internal static class FilterModes { public static string Serialize() => ""; }
     internal static class DisenchantChoiceMenu { public static void DestroyMenu() { } }
+    internal static class DisenchantChoices { public static void CancelPendingReprints() { } }
     internal static class DebugLog
     {
         public static void Msg(string text) { }

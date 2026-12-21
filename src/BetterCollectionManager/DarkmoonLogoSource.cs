@@ -108,7 +108,7 @@ namespace BetterCollectionManager
                             using (definition)
                                 try
                                 {
-                                    string path = definition?.CardDef?.GetPortraitTexturePath(TAG_PREMIUM.NORMAL, false, out _);
+                                    string path = definition?.CardDef?.GetPortraitTexturePath(TAG_PREMIUM.NORMAL, 0, false, out _);
                                     Finish(path, ready);
                                 }
                                 catch (Exception ex) { failed(ex); }

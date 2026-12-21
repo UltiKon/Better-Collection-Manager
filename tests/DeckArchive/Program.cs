@@ -23,9 +23,9 @@ CollectionDeck Fixture(long id = 7)
         UIHeroOverrideCardID = "HERO_01", UIHeroOverridePremium = TAG_PREMIUM.GOLDEN, CardBackID = 8, CosmeticCoinID = 9,
         PetID = 10, PetVariantID = 11, RandomHeroUseFavorite = false, RandomPetUseFavorite = false };
     deck.SetRuneOrder(RuneType.RT_BLOOD, RuneType.RT_FROST, RuneType.RT_UNHOLY);
-    deck.AddCard("CARD_A", TAG_PREMIUM.NORMAL, true); deck.AddCard("CARD_A", TAG_PREMIUM.GOLDEN, true);
-    deck.AddCard("CARD_B", TAG_PREMIUM.DIAMOND, true); deck.AddCard("OWNER", TAG_PREMIUM.SIGNATURE, true);
-    deck.AddCardToSideboard("CARD_B", 4, TAG_PREMIUM.GOLDEN, true);
+    deck.AddCard("CARD_A", TAG_PREMIUM.NORMAL, 0, true); deck.AddCard("CARD_A", TAG_PREMIUM.GOLDEN, 0, true);
+    deck.AddCard("CARD_B", TAG_PREMIUM.DIAMOND, 0, true); deck.AddCard("OWNER", TAG_PREMIUM.SIGNATURE, 0, true);
+    deck.AddCardToSideboard("CARD_B", 4, TAG_PREMIUM.GOLDEN, 0, true);
     return deck;
 }
 ArchivedDeck Save() => DeckArchive.Store().Save(DeckArchive.Capture(Fixture()));
@@ -159,8 +159,8 @@ try
     requested = new[] { local.ID };
     Check(!DeckArchiveEditor.BlockContents(ref requested), "Pure local content request sends nothing");
     local.Name = "Edited locally";
-    local.AddCard("CARD_B", TAG_PREMIUM.NORMAL, true);
-    local.Sideboards["OWNER"].AddCard("CARD_A", TAG_PREMIUM.DIAMOND, true);
+    local.AddCard("CARD_B", TAG_PREMIUM.NORMAL, 0, true);
+    local.Sideboards["OWNER"].AddCard("CARD_A", TAG_PREMIUM.DIAMOND, 0, true);
     local.FormatType = FormatType.FT_STANDARD;
     local.SetRuneOrder(RuneType.RT_FROST, RuneType.RT_FROST, RuneType.RT_UNHOLY);
     DeckArchive.Store().RememberRestore(saved.Key, 12);

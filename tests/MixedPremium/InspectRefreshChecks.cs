@@ -85,10 +85,10 @@ internal static partial class Program
     {
         var harmony = new HarmonyLib.Harmony();
         InspectCollectionRefresh.Install(harmony);
-        Check(harmony.Patched.Count == 3 && harmony.Hooks.Values.Count(value => value.Finalizer != null) == 1,
-            "Inspect refresh tracks native inspect entry, transaction deltas and successful disenchant confirmation");
+        Check(harmony.Patched.Count == 4 && harmony.Hooks.Values.Count(value => value.Finalizer != null) == 2,
+            "Inspect refresh tracks native inspect entry, transaction deltas, disenchant confirmation and OnCardSale");
         InspectCollectionRefresh.Install(harmony);
-        Check(harmony.Patched.Count == 3, "Repeated native collection initialization must not install duplicate transaction hooks");
+        Check(harmony.Patched.Count == 4, "Repeated native collection initialization must not install duplicate transaction hooks");
         foreach (QualityDisplayMode mode in Enum.GetValues(typeof(QualityDisplayMode)))
         foreach (int signature in new[] { 0, 1 })
         {
@@ -167,6 +167,37 @@ internal static partial class Program
         GameUtils.CounterpartIds.Add(GameUtils.TranslateCardIdToDbId("inspected"));
         Check(!InspectCollectionRefresh.BeginInspect("inspected"), "Core/counterpart visibility dependencies retain native full evaluation");
         GameUtils.CounterpartIds.Clear();
+
+        // OnCardSale tracking prevents duplicate page rebuilds during sale confirmation.
+        Check(!InspectCollectionRefresh.IsInCardSale, "IsInCardSale is false outside OnCardSale");
+        InspectHook("CardSalePrefix").Invoke(null, null);
+        Check(InspectCollectionRefresh.IsInCardSale, "IsInCardSale is true during OnCardSale");
+        InspectHook("CardSaleFinalizer").Invoke(null, new object[] { null });
+        Check(!InspectCollectionRefresh.IsInCardSale, "IsInCardSale clears in OnCardSale finalizer");
+
+        // Count-only removals above playset require only a visual counter refresh, never a full scan.
+        var countOnly = InspectCase(QualityDisplayMode.Split, normal: 5, golden: 0);
+        var mods = new List<CollectionManager.CardModification>
+        {
+            new CollectionManager.CardModification
+            {
+                cardID = "inspected", premium = TAG_PREMIUM.NORMAL, count = 3,
+                modificationType = CollectionManager.CardModification.ModificationType.Remove
+            }
+        };
+        object[] modArgs = { mods, false };
+        InspectHook("ChangesPrefix").Invoke(null, modArgs);
+        try
+        {
+            countOnly.Normal.OwnedCount = 2;
+            Check(InspectCollectionRefresh.IsCountOnlyRemoval(), "Removing excess copies while >= 2 remain is count-only");
+            countOnly.Filter.m_filterText = "extra";
+            Check(!InspectCollectionRefresh.IsCountOnlyRemoval(), "Count-dependent search like extra still forces a rebuild");
+            countOnly.Filter.m_filterText = null;
+            countOnly.Normal.OwnedCount = 1;
+            Check(!InspectCollectionRefresh.IsCountOnlyRemoval(), "Dropping below a playset is not count-only");
+        }
+        finally { InspectHook("ChangesFinalizer").Invoke(null, new object[] { null, modArgs[1] }); }
 
         CheckInspectRefreshCost();
         InspectCollectionRefresh.Reset(); ComboCollectionCards.Reset(); CollectionManager.Instance = null;

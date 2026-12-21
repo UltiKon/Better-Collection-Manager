@@ -198,19 +198,20 @@ public sealed class Box : MonoBehaviour
 public sealed class LuckyDrawButton : Component { }
 public sealed class LuckyDrawButtonController : MonoBehaviour
 {
-    public Action OnReady;
-    private bool m_isEnabled = true;
     private LuckyDrawButton m_nativeButton;
     private Hearthstone.UI.Widget m_nativeWidget;
     public int AssetLoads;
+    public void LoadLuckyDrawButton()
+    {
+        if (!HubMenuPatches.DarkmoonLoad(this)) return;
+        AssetLoads++;
+    }
     public void Show()
     {
-        if (!HubMenuPatches.DarkmoonShow(this, m_isEnabled)) return;
-        if (!m_isEnabled) return;
+        if (!HubMenuPatches.DarkmoonShow(this)) return;
         AssetLoads++;
         m_nativeButton = new GameObject("Heavy animated Darkmoon prefab").AddComponent<LuckyDrawButton>();
         m_nativeWidget = m_nativeButton.gameObject.AddComponent<Hearthstone.UI.WidgetTemplate>();
-        OnReady?.Invoke();
     }
     public void Hide()
     {
@@ -219,7 +220,6 @@ public sealed class LuckyDrawButtonController : MonoBehaviour
         m_nativeWidget = null;
         m_nativeButton = null;
     }
-    public void SetEnable(bool enabled) { HubMenuPatches.DarkmoonEnable(this, enabled); m_isEnabled = enabled; }
     public void RelayTriggerEvent(string eventName) { HubMenuPatches.DarkmoonRelay(this, eventName); }
     public LuckyDrawButton GetButton()
     {
@@ -232,14 +232,21 @@ public sealed class LuckyDrawButtonController : MonoBehaviour
         return HubMenuPatches.DarkmoonGetWidget(this, ref result) ? m_nativeWidget : result;
     }
 }
+public sealed class LuckyDrawBoxState
+{
+    public Hearthstone.DataModels.LuckyDrawDataModel DataModel;
+}
 public sealed class LuckyDrawManager
 {
     public static LuckyDrawManager Instance = new LuckyDrawManager();
     public static LuckyDrawManager Get() => Instance;
     public bool Dirty, Enabled = true;
     public int Preferred = 42;
+    public TimeSpan Remaining = TimeSpan.FromHours(1);
     public bool IsDataDirty() => Dirty;
-    public bool GetPreferredLuckyDrawID(out int id) { id = Preferred; return id > 0; }
+    public IEnumerable<LuckyDrawBoxState> GetOrderedActiveStates()
+        => Preferred > 0 ? new[] { new LuckyDrawBoxState { DataModel = new Hearthstone.DataModels.LuckyDrawDataModel { BoxId = Preferred } } } : Array.Empty<LuckyDrawBoxState>();
+    public TimeSpan GetTimeRemainingForLuckyDraw(int id) => Remaining;
     public bool LuckyDrawEnabled(int id, bool enabledInGracePeriod = false) => Enabled;
 }
 public sealed class TavernBrawlManager
@@ -343,6 +350,10 @@ namespace Hearthstone.UI
 }
 namespace Hearthstone.DataModels
 {
+    public sealed class LuckyDrawDataModel
+    {
+        public int BoxId;
+    }
     public sealed class LuckyDrawButtonDataModel
     {
         public LuckyDrawFeaturedType ButtonItemType;
@@ -431,7 +442,7 @@ public sealed class PetVariantDbfRecord { public string PetIcon; }
 public sealed class CardDef
 {
     public string Portrait;
-    public string GetPortraitTexturePath(TAG_PREMIUM premium, bool fallback, out TAG_PREMIUM used)
+    public string GetPortraitTexturePath(TAG_PREMIUM premium, int premiumVariantId, bool fallback, out TAG_PREMIUM used)
     { used = premium; return Portrait; }
 }
 public sealed class DefLoader

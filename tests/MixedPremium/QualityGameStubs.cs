@@ -43,7 +43,7 @@ public sealed class DeckRuleset
     public Func<EntityDef, bool> ClassAllowed;
     public Func<DeckRule.RuleType, string> ErrorText;
     public int Capacity = 30, MaxCopies = 2;
-    public bool CanAddToDeck(EntityDef def, TAG_PREMIUM premium, CollectionDeck deck,
+    public bool CanAddToDeck(EntityDef def, TAG_PREMIUM premium, int variantId, CollectionDeck deck,
         out List<RuleInvalidReason> reasons, out List<DeckRule> broken, params DeckRule.RuleType[] ignore)
     {
         reasons = new List<RuleInvalidReason>(); broken = new List<DeckRule>();
@@ -51,8 +51,8 @@ public sealed class DeckRuleset
         if (deck.LocalCount(def.CardId) >= (def.Rarity == TAG_RARITY.LEGENDARY ? 1 : MaxCopies)) failures.Add(DeckRule.RuleType.COUNT_COPIES_OF_EACH_CARD);
         if (deck.Slots.Values.Sum() >= Capacity) failures.Add(DeckRule.RuleType.DECK_SIZE);
         CollectionManager manager = CollectionManager.Get();
-        if (manager.GetEditedDeck().GetCardCountAllMatchingSlots(def.CardId, premium)
-            >= manager.GetOwnedCount(def.CardId, premium) + manager.GetTrialCardCount(def.CardId, premium)) failures.Add(DeckRule.RuleType.PLAYER_OWNS_EACH_COPY);
+        if (manager.GetEditedDeck().GetCardCountAllMatchingSlots(def.CardId, premium, variantId)
+            >= manager.GetOwnedCount(def.CardId, premium) + manager.GetTrialCardCount(def.CardId, premium, variantId)) failures.Add(DeckRule.RuleType.PLAYER_OWNS_EACH_COPY);
         if (ClassAllowed != null && !ClassAllowed(def)) failures.Add(DeckRule.RuleType.IS_CLASS_CARD_OR_NEUTRAL);
         if (NotPlayable) failures.Add(DeckRule.RuleType.IS_CARD_PLAYABLE);
         if (Banned) failures.Add(DeckRule.RuleType.HAS_TAG_VALUE);
@@ -75,8 +75,10 @@ public sealed class CollectionDeck
     public TAG_CLASS GetClass() => GetClasses()[0];
     public readonly Dictionary<(string, TAG_PREMIUM), int> Slots = new Dictionary<(string, TAG_PREMIUM), int>();
     public readonly List<CollectionDeck> Sideboards = new List<CollectionDeck>();
-    public int GetCardCountAllMatchingSlots(string id, TAG_PREMIUM premium) =>
-        (Slots.TryGetValue((id, premium), out int count) ? count : 0) + Sideboards.Sum(d => d.GetCardCountAllMatchingSlots(id, premium));
+    public int GetCardCountAllMatchingSlots(string id, TAG_PREMIUM premium, int variantId) =>
+        (Slots.TryGetValue((id, premium), out int count) ? count : 0) + Sideboards.Sum(d => d.GetCardCountAllMatchingSlots(id, premium, variantId));
+    public int GetCardCountAllMatchingSlotsAnyPremiumVariant(string id, TAG_PREMIUM premium) =>
+        (Slots.TryGetValue((id, premium), out int count) ? count : 0) + Sideboards.Sum(d => d.GetCardCountAllMatchingSlotsAnyPremiumVariant(id, premium));
     public int LocalCount(string id) => Slots.Where(p => p.Key.Item1 == id).Sum(p => p.Value);
     public void Add(string id, TAG_PREMIUM premium) => Slots[(id, premium)] = GetLocal(id, premium) + 1;
     private int GetLocal(string id, TAG_PREMIUM premium) => Slots.TryGetValue((id, premium), out int value) ? value : 0;
@@ -95,10 +97,10 @@ public sealed class CollectionDeckTray
     public Action AfterAdd;
     public CollectionDeck GetCurrentDeckContext() => Context;
     public bool MouseIsOver(Camera camera) => CollectionInputMgr.Get().OverDeck;
-    public bool AddCard(EntityDef def, TAG_PREMIUM premium, bool sound, Actor actor, params DeckRule.RuleType[] ignore)
+    public bool AddCard(EntityDef def, TAG_PREMIUM premium, int variantId, bool sound, Actor actor, params DeckRule.RuleType[] ignore)
     {
         // Native AddCard commits the slot synchronously, before its animation.
-        if (!CollectionManager.Get().Rules.CanAddToDeck(def, premium, Context, out _, out _, ignore)) return false;
+        if (!CollectionManager.Get().Rules.CanAddToDeck(def, premium, variantId, Context, out _, out _, ignore)) return false;
         Context.Add(def.CardId, premium);
         Added.Add(premium);
         if (actor != null) GetCurrentCardListContext().UpdateCardList(def, true, actor);

@@ -279,7 +279,7 @@ foreach (DeckImageQuality quality in Enum.GetValues<DeckImageQuality>().Where(va
     Check(forced.SelectMany(section => section.Cards).All(card => card.HighestQuality == (quality == DeckImageQuality.Highest)),
         "Highest aggregates quantities while deferring per-card variant selection to its loaded native definition.");
 }
-Check(deck.Slots.Single(card => card?.CardID == "SPELL" && card.GetCount(TAG_PREMIUM.GOLDEN) > 0).GetCount(TAG_PREMIUM.GOLDEN) == 1,
+Check(deck.Slots.Single(card => card?.CardID == "SPELL" && card.GetCount(TAG_PREMIUM.GOLDEN, 0) > 0).GetCount(TAG_PREMIUM.GOLDEN, 0) == 1,
     "Choosing an export quality never changes the edited deck.");
 dynamicDef.Cost = 99; deck.Slots.Clear(); sideboard.Slots.Clear();
 Check(snapshot[0].Cards.Last().Definition.Cost == 5 && snapshot[1].Cards.Single().Count == 2, "Freeze dynamic definitions and contents at click time.");

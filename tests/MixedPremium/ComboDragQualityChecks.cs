@@ -78,19 +78,19 @@ internal static partial class Program
             CollectionQualitySettings.Display = QualityDisplayMode.Split; CollectionQualitySettings.HideRedundant = false;
             CollectionQualitySettings.Click = ClickQualityMode.PreferredOrder; CollectionQualitySettings.Drag = DragQualityMode.DraggedHalf;
             NewDeck(); Drop();
-            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN) == 1,
+            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN, 0) == 1,
                 "Dragged-half mode uses the combo's displayed common Golden quality, with owned fallback for the second copy");
 
             CollectionQualitySettings.Drag = DragQualityMode.SameAsClick; NewDeck(); Drop();
-            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN) == 1,
+            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN, 0) == 1,
                 "Same-as-click drag uses saved quality order with owned fallback for each captured copy");
             CollectionQualitySettings.Click = ClickQualityMode.HighestFullyAvailable; NewDeck(); Drop();
-            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 2
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.NORMAL) == 1,
+            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 2
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.NORMAL, 0) == 1,
                 "Same-as-click drag honors Highest fully available independently for every combo component");
             CollectionQualitySettings.Click = ClickQualityMode.ClickedHalf; NewDeck();
             ComboCollectionCards.HandleInput(visual, typeof(CollectionCardVisual).GetMethod("OnRelease", BindingFlags.Instance | BindingFlags.NonPublic));
@@ -150,8 +150,8 @@ internal static partial class Program
             ChooseNormal();
             Check(CollectionDeckTray.Get().Added.Count == 3 && !UniversalInputManager.Get().IsDialogActive()
                 && ButtonListMenu.Visible == null
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 2
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.NORMAL) == 1,
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 2
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.NORMAL, 0) == 1,
                 "One quality choice adds every captured component and closes the only combo popup");
             ComboCollectionCards.OnUpdate(); ComboCollectionCards.OnUpdate();
             Check(CollectionDeckTray.Get().Added.Count == 3 && !QualityChoiceMenu.Cancel(),
@@ -164,9 +164,9 @@ internal static partial class Program
                 "Clicking the visible Cancel button releases modal input without inserting a card");
             NewDeck(); Drop(); ClickControl("BCM_ChooseGOLDEN");
             Check(CollectionDeckTray.Get().Added.Count == 3 && !UniversalInputManager.Get().IsDialogActive()
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 1
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN) == 1,
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 1
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN, 0) == 1,
                 "The single Golden choice applies to the entire combo with owned fallback when a quality runs out");
             NewDeck(); manager.Counts[(a.CardId, TAG_PREMIUM.GOLDEN)] = 0;
             Drop();
@@ -176,8 +176,8 @@ internal static partial class Program
             Check(CollectionDeckTray.Get().Added.Count == 0, "Canceling leaves even automatically resolvable members out of the deck");
             NewDeck(); manager.Counts[(a.CardId, TAG_PREMIUM.GOLDEN)] = 0; manager.Counts[(b.CardId, TAG_PREMIUM.NORMAL)] = 0;
             Drop(); ClickControl("BCM_ChooseGOLDEN");
-            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 2
-                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN) == 1 && ButtonListMenu.Visible == null,
+            Check(manager.EditedDeck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 2
+                && manager.EditedDeck.GetCardCountAllMatchingSlots(b.CardId, TAG_PREMIUM.GOLDEN, 0) == 1 && ButtonListMenu.Visible == null,
                 "A single popup offers the union of member qualities and resolves disjoint availability without more prompts");
             NewDeck(); manager.Counts[(a.CardId, TAG_PREMIUM.GOLDEN)] = manager.Counts[(b.CardId, TAG_PREMIUM.GOLDEN)] = 0;
             Drop();

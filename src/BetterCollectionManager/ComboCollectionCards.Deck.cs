@@ -10,12 +10,14 @@ namespace BetterCollectionManager
         private static readonly HashSet<string> s_componentScopeIds = new HashSet<string>(StringComparer.Ordinal);
         private static readonly TAG_PREMIUM[] ComponentPremiums = { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE };
         private static Dictionary<string, List<string>> s_componentEditions;
+        private static Dictionary<string, List<CollectibleCard>> s_componentCardsById;
         private static CollectionManager s_componentManager;
-        private static void InvalidateComponentIndex() { s_componentEditions = null; s_componentManager = null; InvalidatePageHints(); }
+        private static void InvalidateComponentIndex() { s_componentEditions = null; s_componentCardsById = null; s_componentManager = null; InvalidatePageHints(); }
         private static Dictionary<string, List<string>> ComponentEditions(CollectionManager manager)
         {
             if (s_componentEditions != null && ReferenceEquals(s_componentManager, manager)) return s_componentEditions;
             var index = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var byId = new Dictionary<string, List<CollectibleCard>>(StringComparer.Ordinal);
             var all = manager?.GetAllCards();
             if (all != null)
                 foreach (CollectibleCard card in all)
@@ -24,8 +26,27 @@ namespace BetterCollectionManager
                     string id = card.CardId, canonical = CategoryCatalog.NormalizeCardId(id);
                     if (!index.TryGetValue(canonical, out List<string> editions)) index[canonical] = editions = new List<string>();
                     if (!editions.Contains(id)) editions.Add(id);
+                    if (!byId.TryGetValue(id, out List<CollectibleCard> cards)) byId[id] = cards = new List<CollectibleCard>();
+                    cards.Add(card);
                 }
-            s_componentManager = manager; return s_componentEditions = index;
+            s_componentManager = manager; s_componentCardsById = byId; return s_componentEditions = index;
+        }
+        private static List<CollectibleCard> CardsById(CollectionManager manager, string id)
+        {
+            var result = new List<CollectibleCard>();
+            if (manager == null || string.IsNullOrEmpty(id)) return result;
+            if (s_componentCardsById != null && ReferenceEquals(s_componentManager, manager)
+                && s_componentCardsById.TryGetValue(id, out List<CollectibleCard> indexed) && indexed.Count > 0)
+            {
+                result.AddRange(indexed);
+                return result;
+            }
+            foreach (TAG_PREMIUM premium in ComponentPremiums)
+            {
+                CollectibleCard card = manager.GetCard(id, premium, 0);
+                if (card != null) result.Add(card);
+            }
+            return result;
         }
         internal static CollectibleCard PreferredComponent(CategoryCatalog.Combo combo, string id)
             => PreferredPremiumHelper.ChoosePreferred(ComponentCards(combo, id));
@@ -78,12 +99,7 @@ namespace BetterCollectionManager
                     if (rank > best) { selected = edition; best = rank; }
                 }
             }
-            if (selected != null)
-                foreach (TAG_PREMIUM premium in ComponentPremiums)
-                {
-                    CollectibleCard card = manager.GetCard(selected, premium);
-                    if (card != null) result.Add(card);
-                }
+            if (selected != null) result.AddRange(CardsById(manager, selected));
             return result;
         }
         internal static long ManaCost(CategoryCatalog.Combo combo)
@@ -109,7 +125,7 @@ namespace BetterCollectionManager
         internal static bool ClassAllowedInDeck(CollectibleCard card, CollectionDeck deck)
         {
             DeckRuleset rules = CollectionManager.Get()?.GetDeckRuleset();
-            return rules == null || rules.CanAddToDeck(card.GetEntityDef(), card.PremiumType, deck,
+            return rules == null || rules.CanAddToDeck(card.GetEntityDef(), card.PremiumType, card.VariantId, deck,
                 out List<RuleInvalidReason> reasons, out List<DeckRule> broken, s_ignoreNonClassRules);
         }
         private static bool CanAddCombo()
@@ -207,7 +223,7 @@ namespace BetterCollectionManager
                                 DeckRuleset rules = manager.GetDeckRuleset();
                                 if (rules != null)
                                 {
-                                    rules.CanAddToDeck(request.Definition, variant.PremiumType, context,
+                                    rules.CanAddToDeck(request.Definition, variant.PremiumType, variant.VariantId, context,
                                         out List<RuleInvalidReason> reasons, out List<DeckRule> broken, Array.Empty<DeckRule.RuleType>());
                                     if (broken != null) foreach (DeckRule rule in broken) failures.Add(rule.Type.ToString());
                                 }
@@ -217,7 +233,7 @@ namespace BetterCollectionManager
                             }
                         foreach (TAG_PREMIUM premium in choices)
                         {
-                            if (!tray.AddCard(request.Definition, premium, true, null, Array.Empty<DeckRule.RuleType>())) continue;
+                            if (!tray.AddCard(request.Definition, premium, QualityDeckInput.VariantId(request, premium), true, null, Array.Empty<DeckRule.RuleType>())) continue;
                             if (animationSource != null)
                                 try
                                 {

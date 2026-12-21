@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using HarmonyLib;
 
 namespace BetterCollectionManager.Patches
@@ -7,11 +8,93 @@ namespace BetterCollectionManager.Patches
     {
         public static void Install(HarmonyLib.Harmony harmony)
         {
-            foreach (Type type in typeof(QualityDeckInputPatches).GetNestedTypes(System.Reflection.BindingFlags.NonPublic))
+            foreach (Type type in typeof(QualityDeckInputPatches).GetNestedTypes(BindingFlags.NonPublic))
             {
                 try { harmony.PatchAll(type); }
                 catch (Exception ex) { DebugLog.Exception("Collection quality patch unavailable: " + type.Name, ex); }
             }
+            InstallDeckSlotPatches(harmony);
+        }
+
+        private static void InstallDeckSlotPatches(HarmonyLib.Harmony harmony)
+        {
+            PatchPrefix(harmony, typeof(CollectionDeckSlot).GetProperty("PreferredPremium", BindingFlags.Instance | BindingFlags.Public)?.GetGetMethod(true),
+                nameof(SlotPreferredPremiumPrefix), "CollectionDeckSlot.PreferredPremium");
+            PatchPrefix(harmony, typeof(CollectionDeckSlot).GetProperty("UnPreferredPremium", BindingFlags.Instance | BindingFlags.Public)?.GetGetMethod(true),
+                nameof(SlotUnpreferredPremiumPrefix), "CollectionDeckSlot.UnPreferredPremium");
+            PatchPrefix(harmony, typeof(CollectionDeckSlot).GetMethod("GetPreferredPremiumVariant", BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(TAG_PREMIUM).MakeByRefType(), typeof(int).MakeByRefType() }, null),
+                nameof(SlotPreferredVariantPrefix), "CollectionDeckSlot.GetPreferredPremiumVariant");
+            PatchPrefix(harmony, typeof(CollectionDeckSlot).GetMethod("GetUnpreferredPremiumVariant", BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(TAG_PREMIUM).MakeByRefType(), typeof(int).MakeByRefType() }, null),
+                nameof(SlotUnpreferredVariantPrefix), "CollectionDeckSlot.GetUnpreferredPremiumVariant");
+            PatchPrefix(harmony, typeof(CollectionDraggableCardVisual).GetMethod("ChangeActor", BindingFlags.Instance | BindingFlags.Public, null,
+                new[] { typeof(Actor), typeof(CollectionUtils.ViewMode), typeof(TAG_PREMIUM), typeof(int) }, null),
+                nameof(HeldVisualChangeActorPrefix), "CollectionDraggableCardVisual.ChangeActor");
+        }
+
+        private static void PatchPrefix(HarmonyLib.Harmony harmony, MethodBase target, string prefixName, string label)
+        {
+            if (harmony == null || target == null) return;
+            try
+            {
+                MethodInfo prefix = typeof(QualityDeckInputPatches).GetMethod(prefixName, BindingFlags.Static | BindingFlags.NonPublic);
+                if (prefix != null) harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+            }
+            catch (Exception ex) { DebugLog.Exception("Deck slot quality patch unavailable: " + label, ex); }
+        }
+
+        private static bool SlotPreferredPremiumPrefix(CollectionDeckSlot __instance, ref TAG_PREMIUM __result)
+        {
+            try
+            {
+                if (!QualityDeckInput.TryPickSlotPremiumVariant(__instance, true, out TAG_PREMIUM premium, out _)) return true;
+                __result = premium;
+                return false;
+            }
+            catch (Exception ex) { DebugLog.Exception("Deck slot preferred premium selection failed", ex); return true; }
+        }
+
+        private static bool SlotUnpreferredPremiumPrefix(CollectionDeckSlot __instance, ref TAG_PREMIUM __result)
+        {
+            try
+            {
+                if (!QualityDeckInput.TryPickSlotPremiumVariant(__instance, false, out TAG_PREMIUM premium, out _)) return true;
+                __result = premium;
+                return false;
+            }
+            catch (Exception ex) { DebugLog.Exception("Deck slot unpreferred premium selection failed", ex); return true; }
+        }
+
+        private static bool SlotPreferredVariantPrefix(CollectionDeckSlot __instance, ref TAG_PREMIUM premium, ref int premiumVariantId)
+        {
+            try
+            {
+                if (!QualityDeckInput.TryPickSlotPremiumVariant(__instance, true, out TAG_PREMIUM selected, out int selectedVariant)) return true;
+                premium = selected;
+                premiumVariantId = selectedVariant;
+                return false;
+            }
+            catch (Exception ex) { DebugLog.Exception("Deck slot preferred variant selection failed", ex); return true; }
+        }
+
+        private static bool SlotUnpreferredVariantPrefix(CollectionDeckSlot __instance, ref TAG_PREMIUM premium, ref int premiumVariantId)
+        {
+            try
+            {
+                if (!QualityDeckInput.TryPickSlotPremiumVariant(__instance, false, out TAG_PREMIUM selected, out int selectedVariant)) return true;
+                premium = selected;
+                premiumVariantId = selectedVariant;
+                return false;
+            }
+            catch (Exception ex) { DebugLog.Exception("Deck slot unpreferred variant selection failed", ex); return true; }
+        }
+
+        private static void HeldVisualChangeActorPrefix(CollectionDraggableCardVisual __instance, CollectionUtils.ViewMode vtype,
+            TAG_PREMIUM premium, ref int premiumVariantId)
+        {
+            try { QualityDeckInput.AlignHeldSlotVariant(__instance, vtype, premium, ref premiumVariantId); }
+            catch (Exception ex) { DebugLog.Exception("Held deck card variant alignment failed", ex); }
         }
 
         [HarmonyPatch(typeof(CollectionInputMgr), "UpdateHeldCardVisual")]
@@ -74,14 +157,14 @@ namespace BetterCollectionManager.Patches
         }
 
         [HarmonyPatch(typeof(CollectionDeckTray), "AddCard", new[] { typeof(EntityDef), typeof(TAG_PREMIUM),
-            typeof(bool), typeof(Actor), typeof(DeckRule.RuleType[]) })]
+            typeof(int), typeof(bool), typeof(Actor), typeof(DeckRule.RuleType[]) })]
         private static class AddPatch
         {
             [HarmonyPrefix]
-            public static bool Prefix(EntityDef cardEntityDef, ref TAG_PREMIUM premium, bool playSound,
+            public static bool Prefix(EntityDef cardEntityDef, ref TAG_PREMIUM premium, ref int variantId, bool playSound,
                 ref Actor animateActor, DeckRule.RuleType[] ignoreRules, ref bool __result)
             {
-                try { return QualityDeckInput.RouteAdd(cardEntityDef, ref premium, playSound, ref animateActor, ignoreRules, ref __result); }
+                try { return QualityDeckInput.RouteAdd(cardEntityDef, ref premium, ref variantId, playSound, ref animateActor, ignoreRules, ref __result); }
                 catch (Exception ex) { DebugLog.Exception("Collection quality add selection failed", ex); return true; }
             }
         }

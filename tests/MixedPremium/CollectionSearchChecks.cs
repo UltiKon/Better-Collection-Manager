@@ -74,6 +74,13 @@ internal static partial class Program
         StableMatches(filter, cards); cards[2].SeenCount = cards[2].OwnedCount;
         SearchHook("End", new InvalidOperationException("native search failed"), false);
         Check(StableMatches(filter, cards).Count == 0, "A failed native query releases its snapshot and query scope");
+        var variantBase = Card("variant-new", TAG_PREMIUM.GOLDEN, 1); variantBase.VariantId = 0;
+        var variantAlt = Card("variant-new", TAG_PREMIUM.GOLDEN, 1); variantAlt.VariantId = 2; variantAlt.SeenCount = 1;
+        var variantMatches = StableMatches(filter, new List<CollectibleCard> { variantBase, variantAlt });
+        Check(variantMatches.Count == 1 && variantMatches[0].VariantId == 0, "Stable New search distinguishes card variants sharing the same premium");
+        variantBase.SeenCount = 1;
+        variantMatches = StableMatches(filter, new List<CollectibleCard> { variantBase, variantAlt });
+        Check(variantMatches.Count == 1 && variantMatches[0].VariantId == 0, "Seen membership retains only the matched variant of a premium");
         StableNewSearch.Reset();
 
         CheckOpenSearch();
@@ -113,7 +120,7 @@ internal static partial class Program
             }
             void Open()
             {
-                filter.m_filterText = ""; display.LastSearch = null; display.BookOpened = true;
+                filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null; display.BookOpened = true;
                 CollectionOpenSearch.Enter(display); CollectionOpenSearch.OnUpdate(); Pump();
             }
             CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.Off;
@@ -145,19 +152,19 @@ internal static partial class Program
             Check(filter.m_filterText == "dragon" && display.LastSearch == null, "Opening search never overwrites an existing manual query");
             account = "account-d"; display.IgnoreSearch = true;
             Open(); Check(!File.Exists(Path.Combine(directory, account + ".tsv")), "A search that was not applied cannot consume persisted observations");
-            display.IgnoreSearch = false; display.Turning = true; filter.m_filterText = ""; display.LastSearch = null;
+            display.IgnoreSearch = false; display.Turning = true; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
             CollectionOpenSearch.Enter(display); CollectionOpenSearch.OnUpdate();
             Check(display.LastSearch == null, "Opening search waits for native page transitions to finish");
             display.Turning = false; CollectionOpenSearch.OnUpdate(); Pump();
             Check(display.LastSearch == "refund", "The queued search runs once after the native collection is ready");
-            account = "account-e"; filter.m_filterText = ""; display.LastSearch = null;
+            account = "account-e"; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
             CollectionOpenSearch.Enter(display); CollectionOpenSearch.Leave(); CollectionOpenSearch.OnUpdate();
             Check(display.LastSearch == null, "Leaving the collection cancels a pending automatic search");
             account = "account-f"; manager.Editing = true;
             Open(); Check(display.LastSearch == null, "Opening directly into deck editing does not change the search");
             manager.Editing = false;
 
-            account = "late-account"; display.Ready = false; display.LastSearch = null; filter.m_filterText = "";
+            account = "late-account"; display.Ready = false; display.LastSearch = null; filter.m_filterText = ""; display.m_search.SetText("");
             CollectionOpenSearch.Enter(display); Pump();
             Check(display.LastSearch == null, "Native UI readiness cannot consume the pending opening search");
             display.Ready = true; string validAccount = account; account = null; Pump();
@@ -165,19 +172,19 @@ internal static partial class Program
             account = validAccount; Pump();
             Check(display.LastSearch == "refund", "The search runs after a late account identity appears, without reopening collection");
 
-            account = "late-filter"; filter.m_filterText = ""; display.LastSearch = null; display.m_cardsCollection = null;
+            account = "late-filter"; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null; display.m_cardsCollection = null;
             CollectionOpenSearch.Enter(display); Pump(); display.m_cardsCollection = filter; Pump();
             Check(display.LastSearch == "refund", "A filter initialized several frames late does not lose the opening search");
 
             account = "late-results"; CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.New;
-            filter.m_filterText = ""; display.LastSearch = null;
+            filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
             var saved = candidates.ToList(); candidates.Clear();
             CollectionOpenSearch.Enter(display); CollectionOpenSearch.OnUpdate(); Pump(1);
             Check(display.LastSearch == null, "An empty first native result does not trigger a search or consume observations");
             candidates.AddRange(saved); CollectionOpenSearch.ResultsUpdated(filter); Pump();
             Check(display.LastSearch == "new", "Late native result updates are retried during the opening window");
 
-            account = "unconfirmed"; filter.m_filterText = ""; display.LastSearch = null;
+            account = "unconfirmed"; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
             CollectionOpenSearch.Enter(display); CollectionOpenSearch.OnUpdate(); Pump(1);
             Check(display.LastSearch == "new" && !File.Exists(Path.Combine(directory, account + ".tsv")),
                 "Calling the native setter does not consume history before page confirmation");
@@ -186,16 +193,76 @@ internal static partial class Program
             display.Turning = false; Pump();
             Check(File.Exists(Path.Combine(directory, account + ".tsv")), "History is saved only after the native searched page is ready");
 
-            account = "native-reset"; filter.m_filterText = ""; display.LastSearch = null;
+            account = "native-reset"; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
             int calls = display.SearchCalls;
             CollectionOpenSearch.Enter(display); CollectionOpenSearch.OnUpdate(); Pump(1);
             filter.m_filterText = ""; CollectionOpenSearch.ResultsUpdated(filter); Pump(1);
             Check(!File.Exists(Path.Combine(directory, account + ".tsv")), "Initialization resetting a submitted query cannot mark its matches handled");
             Pump();
-            Check(display.SearchCalls == calls + 2 && File.Exists(Path.Combine(directory, account + ".tsv")),
-                "A search reset by native initialization is retried and confirmed once");
+            Check(display.SearchCalls == calls + 2 && filter.m_filterText == "new" && File.Exists(Path.Combine(directory, account + ".tsv")),
+                "A search reset by native initialization is retried even if the native search box kept the token");
 
-            account = "timeout"; filter.m_filterText = ""; display.LastSearch = null; manager.Loaded = false;
+            account = "box-and-tray"; filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null;
+            manager.WaitingForBoxTransition = true; display.m_craftingTray = null;
+            CollectionOpenSearch.Enter(display); Pump();
+            Check(display.LastSearch == null, "Opening search waits for box transition and async crafting tray load");
+            manager.WaitingForBoxTransition = false; Pump();
+            Check(display.LastSearch == null, "Missing async crafting tray waits instead of crashing FilterBySearchText");
+            display.m_craftingTray = new CraftingTray(); Pump();
+            Check(display.LastSearch == "new", "Opening search activates once box transition and crafting tray are ready");
+
+            account = "filetime-epoch"; CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.New;
+            var t1Utc = new DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc);
+            var t2Utc = new DateTime(2026, 12, 9, 10, 5, 0, DateTimeKind.Utc);
+            // Mid-session acquisition uses DateTime.Now (Local); NetCache login uses PegDateToFileTimeUtc (FileTime wrapped in DateTime).
+            fresh.LatestInsertDate = t1Utc.ToLocalTime();
+            Open(); Check(display.LastSearch == "new", "Initial mid-session new card activates New search");
+            // Same timestamp loaded from NetCache after client restart must not false-trigger.
+            var t1FileTime = new DateTime(t1Utc.Year, t1Utc.Month, t1Utc.Day, t1Utc.Hour, t1Utc.Minute, t1Utc.Second).ToFileTimeUtc();
+            typeof(CollectibleCard).GetField("m_LatestInsertDate", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(fresh, new DateTime(t1FileTime));
+            Open(); Check(display.LastSearch == null, "Unchanged NetCache FileTime timestamp after restart does not false-trigger");
+            // Later receipt loaded from NetCache after client restart MUST trigger despite raw FileTime < DateTime.Now ticks.
+            var t2FileTime = new DateTime(t2Utc.Year, t2Utc.Month, t2Utc.Day, t2Utc.Hour, t2Utc.Minute, t2Utc.Second).ToFileTimeUtc();
+            typeof(CollectibleCard).GetField("m_LatestInsertDate", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(fresh, new DateTime(t2FileTime));
+            Open(); Check(display.LastSearch == "new", "Later NetCache FileTime receipt is detected as novel after a mid-session DateTime.Now observation");
+            // Legacy .tsv files that stored raw FileTime ticks normalize on load so unchanged cards do not re-trigger on mid-session DateTime.Now.
+            string legacyPath = Path.Combine(directory, "legacy-filetime.tsv");
+            File.WriteAllLines(legacyPath, new[]
+            {
+                "new/fresh/0\t1\t" + t2FileTime + "\t0\t0",
+                "new/refund/1\t" + refundable.OwnedCount + "\t0\t0\t0"
+            });
+            account = "legacy-filetime"; fresh.OwnedCount = 1; fresh.SeenCount = 0; fresh.LatestInsertDate = t2Utc.ToLocalTime();
+            Open(); Check(display.LastSearch == null, "Persisted legacy FileTime ticks normalize on load and match UTC ticks");
+
+            account = "seen-prune"; CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.New;
+            fresh.OwnedCount = 2; fresh.SeenCount = 0; fresh.LatestInsertDate = t2Utc.ToLocalTime();
+            manager.Cards[(fresh.CardId, fresh.PremiumType)] = fresh;
+            Open(); Check(display.LastSearch == "new", "New card triggers before being viewed");
+            // Leaving without viewing keeps the history entry so it does not reopen.
+            CollectionOpenSearch.Leave();
+            Open(); Check(display.LastSearch == null, "Unviewed new card stays suppressed across visits");
+            // Viewing the card and leaving prunes its stale new/ entry.
+            fresh.SeenCount = fresh.OwnedCount;
+            CollectionOpenSearch.Leave();
+            // Re-acquiring the card later (even at lower OwnedCount and unchanged/older timestamp) reliably triggers New again.
+            fresh.OwnedCount = 1; fresh.SeenCount = 0;
+            typeof(CollectibleCard).GetField("m_LatestInsertDate", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(fresh, new DateTime(t1FileTime));
+            Open(); Check(display.LastSearch == "new", "Re-acquiring a previously seen card reliably triggers New even at lower count or skewed timestamp");
+            manager.Cards.Remove((fresh.CardId, fresh.PremiumType));
+
+            account = "refund-fallback"; CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.NewOrRefund;
+            CraftingManager.Instance = null;
+            Open(); Check(display.LastSearch == "refund" || display.LastSearch == "new", "Missing CraftingManager does not crash opening search");
+            account = "refund-throws";
+            var originalQuery = filter.Query;
+            filter.Query = text => text == "refund" ? throw new InvalidOperationException("refund probe failed") : originalQuery(text);
+            Open(); Check(display.LastSearch == "new", "A failing refund probe falls back to New instead of aborting NewOrRefund");
+            filter.Query = originalQuery;
+            CraftingManager.Instance = new CraftingManager();
+
+            account = "timeout"; CollectionQualitySettings.OpenSearch = CollectionOpenSearchMode.New;
+            filter.m_filterText = ""; display.m_search.SetText(""); display.LastSearch = null; manager.Loaded = false;
             CollectionOpenSearch.Enter(display); Time.unscaledTime += 31f; CollectionOpenSearch.OnUpdate();
             manager.Loaded = true; Pump();
             Check(display.LastSearch == null, "Opening retries are bounded and cannot become an ongoing search override");

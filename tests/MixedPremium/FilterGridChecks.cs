@@ -234,6 +234,8 @@ public sealed class ScrollBarThumb : PegUIElement
 public static class GameUtils
 {
     public static bool IsClassicCard(string id) => id.StartsWith("VAN_", StringComparison.Ordinal);
+    public static string GetLegacyCounterpartCardId(string id, string fallback = null)
+        => IsClassicCard(id) ? id.Substring(4) : (fallback ?? id);
     public static readonly HashSet<int> CounterpartIds = new HashSet<int>();
     public static int TranslateCardIdToDbId(string id) => id.GetHashCode();
     public static List<int> GetCounterpartCards(int id) => CounterpartIds.Contains(id) ? new List<int> { id } : null;

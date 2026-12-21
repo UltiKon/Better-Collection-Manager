@@ -28,7 +28,7 @@ namespace BetterCollectionManager
                 m_menu.m_headerText.RichText = false;
                 m_first = CreateMenuButton("BCM_DisenchantFirst", "GLOBAL_BACK", _ => Choose(DisenchantMode.All));
                 m_one = CreateMenuButton("BCM_DisenchantOne", "GLOBAL_BACK", _ => Choose(DisenchantMode.One));
-                m_second = CreateMenuButton("BCM_DisenchantSecond", "GLOBAL_BACK", _ => Choose(DisenchantMode.KeepTwo));
+                m_second = CreateMenuButton("BCM_DisenchantSecond", "GLOBAL_BACK", _ => Choose(DisenchantMode.KeepPlayset));
                 m_cancel = CreateMenuButton("BCM_DisenchantCancel", "GLOBAL_BACK", _ => Hide());
                 foreach (UIBButton button in new[] { m_first, m_second, m_one, m_cancel })
                 {
@@ -54,13 +54,13 @@ namespace BetterCollectionManager
             if (!s_instance.m_ready) { DestroyMenu(); throw new InvalidOperationException("Disenchant choice unavailable."); }
             s_instance.Hide();
             s_instance.m_request = request;
-            s_instance.m_menu.m_headerText.Text = "Disenchant this card";
-            s_instance.SetCaption(s_instance.m_first, "All copies", DisenchantMode.All);
-            s_instance.SetCaption(s_instance.m_second, "Keep highest 2", DisenchantMode.KeepTwo);
+            s_instance.m_menu.m_headerText.Text = request.HasMultipleEditions ? "Disenchant (+ reprints)" : "Disenchant this card";
+            s_instance.SetCaption(s_instance.m_first, request.Plan(DisenchantMode.All).IncludesReprints ? "All + reprints" : "All copies", DisenchantMode.All);
+            s_instance.SetCaption(s_instance.m_second, "Keep highest " + request.KeepCount, DisenchantMode.KeepPlayset);
             s_instance.SetCaption(s_instance.m_one, "Only 1 (" + PreferredPremiumHelper.PremiumName(request.Selected) + ")", DisenchantMode.One);
             s_instance.m_visible.Clear();
             foreach (var mode in choices)
-                s_instance.m_visible.Add(mode == DisenchantMode.All ? s_instance.m_first : mode == DisenchantMode.KeepTwo ? s_instance.m_second : s_instance.m_one);
+                s_instance.m_visible.Add(mode == DisenchantMode.All ? s_instance.m_first : mode == DisenchantMode.KeepPlayset ? s_instance.m_second : s_instance.m_one);
             s_instance.m_visible.Add(s_instance.m_cancel);
             KeywordSetTray.HideImmediately();
             try
@@ -79,7 +79,7 @@ namespace BetterCollectionManager
         {
             if (button == m_cancel) return true;
             if (m_request == null) return false;
-            return m_request.Plan(button == m_first ? DisenchantMode.All : button == m_second ? DisenchantMode.KeepTwo : DisenchantMode.One).Count > 0;
+            return m_request.Plan(button == m_first ? DisenchantMode.All : button == m_second ? DisenchantMode.KeepPlayset : DisenchantMode.One).Count > 0;
         }
         private void Choose(DisenchantMode mode)
         {

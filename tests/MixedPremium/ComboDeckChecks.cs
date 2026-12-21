@@ -63,8 +63,8 @@ internal static partial class Program
             int lockSounds = visual.LockSounds;
             bool native = ComboCollectionCards.HandleInput(visual, release);
             Check(!native && deck.LocalCount(a.CardId) == 2 && deck.LocalCount(b.CardId) == 1
-                && deck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN) == 1
-                && deck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL) == 1 && CollectionDeckTray.Get().Added.Count == 3
+                && deck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.GOLDEN, 0) == 1
+                && deck.GetCardCountAllMatchingSlots(a.CardId, TAG_PREMIUM.NORMAL, 0) == 1 && CollectionDeckTray.Get().Added.Count == 3
                 && !UniversalInputManager.Get().DialogActive,
                 "Left-click on a combo adds every captured copy through native deck insertion, using preferred qualities and available fallback");
             Check(CollectionDeckTray.Get().AnimationSources.Count == 3

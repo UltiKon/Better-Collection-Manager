@@ -38,7 +38,7 @@ namespace BetterCollectionManager
             {
                 using (DefLoader.DisposableCardDef definition = DefLoader.Get().GetCardDef(artwork.GetCardId()))
                 {
-                    AssetHandle<Texture> texture = definition?.CardDef?.GetPortraitTexture(TAG_PREMIUM.NORMAL, true);
+                    AssetHandle<Texture> texture = definition?.CardDef?.GetPortraitTexture(TAG_PREMIUM.NORMAL, 0, true);
                     if (texture != null) s_preloadedArtwork.Add(artwork.GetCardId(), texture);
                 }
             }
@@ -95,7 +95,7 @@ namespace BetterCollectionManager
                 if (string.IsNullOrEmpty(m_artworkId)) return;
                 if (s_preloadedArtwork.TryGetValue(m_artworkId, out m_artwork)) s_preloadedArtwork.Remove(m_artworkId);
                 else using (DefLoader.DisposableCardDef definition = DefLoader.Get().GetCardDef(m_artworkId))
-                    m_artwork = definition?.CardDef?.GetPortraitTexture(TAG_PREMIUM.NORMAL, true);
+                    m_artwork = definition?.CardDef?.GetPortraitTexture(TAG_PREMIUM.NORMAL, 0, true);
             }
             catch (Exception ex)
             { if (s_failure != ex.Message) { s_failure = ex.Message; DebugLog.Warning("Package portrait: " + ex.Message); } }

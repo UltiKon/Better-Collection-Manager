@@ -5,6 +5,17 @@ Changes are grouped by UTC commit date. The [user guide](docs/USER-GUIDE.md) and
 this file records the features and fixes delivered on each
 date. Superseded intermediate layouts and experiments are not separate features.
 
+## 0.3.3 — 2026-12-21
+
+- Updated deck archiving, local editing and restoration for Hearthstone's new
+  card variant API, including sideboards. The archive counts all variants of
+  each quality and restores the default variant for that quality.
+- Updated deck input and deck image export to handle card variants.
+- Fixed automatic New searches for cards acquired again after being seen.
+  New or Refund now falls back to New if the refund lookup fails.
+- Updated disenchant choices for reprints. Keep highest now keeps one copy
+  of a Legendary card by default.
+
 ## 0.3.2 — 2026-12-04
 
 - Restored the card ownership counter after Hearthstone added a variant ID to

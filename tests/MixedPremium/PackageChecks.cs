@@ -25,7 +25,7 @@ public sealed class CardDef
     public static string PendingId, FailingId;
     public static readonly List<Blizzard.T5.AssetManager.AssetHandle<Texture>> Pending = new List<Blizzard.T5.AssetManager.AssetHandle<Texture>>();
     public static int PortraitLoads;
-    public Blizzard.T5.AssetManager.AssetHandle<Texture> GetPortraitTexture(TAG_PREMIUM premium, bool fallbackToLowerPremium = false, bool requireAvailableOnDisk = false)
+    public Blizzard.T5.AssetManager.AssetHandle<Texture> GetPortraitTexture(TAG_PREMIUM premium, int premiumVariantId, bool fallbackToLowerPremium = false, bool requireAvailableOnDisk = false)
     {
         PortraitLoads++;
         if (Id == FailingId) throw new InvalidOperationException("Portrait temporarily unavailable");

@@ -63,6 +63,7 @@ public sealed class CollectionManager
     public readonly CollectibleDisplay Display = new CollectibleDisplay();
     public static CollectionManager Get() => Instance;
     public CollectibleDisplay GetCollectibleDisplay() => Display;
+    public bool IsInEditMode() => false;
     public void RegisterCollectionChangedListener(DelOnCollectionChanged listener) { }
     public void RemoveCollectionChangedListener(DelOnCollectionChanged listener) { }
 }
@@ -72,16 +73,39 @@ public sealed class CollectibleDisplay
     public bool InCraftingMode() => Crafting;
     public CollectiblePageManager GetPageManager() => new CollectiblePageManager();
 }
-public sealed class CollectiblePageManager { public void RefreshCurrentPageContents() { } }
-public static class CraftingManager { public static bool Inspecting; public static bool GetIsInCraftingMode() => Inspecting; }
+public sealed class CollectiblePageManager
+{
+    public bool ArePagesTurning() => false;
+    public void UpdateCurrentPageCardLocks(bool playSound) { }
+    public void RefreshCurrentPageContents() { }
+}
+public sealed class CraftingManager
+{
+    public static bool Inspecting;
+    public static bool IsInitialized => false;
+    public static CraftingManager Get() => null;
+    public static bool GetIsInCraftingMode() => Inspecting;
+    public bool IsCancelling() => false;
+}
 public static class GameStrings { public static string Get(string key) => key.Substring(key.LastIndexOf('_') + 1).ToLowerInvariant(); }
 
 namespace BetterCollectionManager
 {
     internal static class CollectionQualitySettings { public static bool CollapseInCrafting; }
     internal static class PreferredPremiumPrefs { public static bool CollapseEnabled = true; public static void EnsureLoaded() { } }
+    internal static class DisenchantChoices { public static bool HasPendingBatch => false; public static void CancelPendingReprints() { } }
+    internal static class CollapsedPremiumCount { public static void RefreshVisible() { } }
     internal static class InspectCollectionRefresh
-    { public static void Reset() { } public static void BeginCollectionRefresh() { } public static void EndCollectionRefresh() { } }
+    {
+        public static bool IsInCardSale => false;
+        public static void Reset() { }
+        public static bool IsCountOnlyRemoval() => false;
+        public static bool TryApplyInPlaceNow() => false;
+        public static void BeginDeferredPageOnly() { }
+        public static void EndDeferredPageOnly() { }
+        public static void BeginCollectionRefresh() { }
+        public static void EndCollectionRefresh() { }
+    }
     internal static class QualityDeckInput { public static void ResetSession() { } }
     internal static class MixedPremiumCard { public static void ResetSession() { } }
     internal static class DebugLog

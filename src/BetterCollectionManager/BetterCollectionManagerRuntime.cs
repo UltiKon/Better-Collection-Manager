@@ -119,6 +119,7 @@ namespace BetterCollectionManager
             FilterAvailability.Changed -= KeywordSetTray.SettingsChanged;
             CollectionQualitySettings.FlushPreferences(true);
             CollectionQualitySettings.ChangedKind -= SettingsChanged;
+            DisenchantChoices.CancelPendingReprints();
             DisenchantChoiceMenu.DestroyMenu();
             DeckImageMenu.Shutdown();
             DeckArchive.Shutdown();
@@ -146,6 +147,8 @@ namespace BetterCollectionManager
                 if (splash != null && splash.gameObject.activeInHierarchy) OnStartupImageShown(splash);
             }
             if (!PreferredQualityMode.IsEnabled) return;
+            DisenchantChoices.OnUpdate();
+            PreferredQualityMode.OnUpdate();
             // DFT and Battlegrounds/Tavern Brawl experiments disabled at user request.
             // HubMenuPatches.OnUpdate();
             KeywordFilterUi.OnUpdate();

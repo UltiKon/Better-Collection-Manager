@@ -65,7 +65,7 @@ namespace BetterCollectionManager
                 string id = card?.CardId;
                 if (string.IsNullOrEmpty(id) || !visited.Add(id)) continue;
                 int count = 0;
-                foreach (TAG_PREMIUM premium in premiums) count += Math.Max(0, deck.GetCardCountAllMatchingSlots(id, premium));
+                foreach (TAG_PREMIUM premium in premiums) count += Math.Max(0, deck.GetCardCountAllMatchingSlotsAnyPremiumVariant(id, premium));
                 if (count > 0)
                 {
                     cards.Add(id);

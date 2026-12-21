@@ -71,11 +71,12 @@ internal static partial class Program
         QualityAddRequest previous = drag ? QualityDeckInput.BeginDrop(false) : QualityDeckInput.BeginClick(fixture.Visual);
         Actor actor = fixture.Visual.GetActor();
         selected = actor.GetPremium();
+        int variantId = actor.GetVariantID();
         bool result = false;
         try
         {
-            if (QualityDeckInput.RouteAdd(actor.GetEntityDef(), ref selected, drag, ref actor, AddIgnores, ref result))
-                result = fixture.Tray.AddCard(fixture.Actor.Def, selected, drag, actor, AddIgnores);
+            if (QualityDeckInput.RouteAdd(actor.GetEntityDef(), ref selected, ref variantId, drag, ref actor, AddIgnores, ref result))
+                result = fixture.Tray.AddCard(fixture.Actor.Def, selected, variantId, drag, actor, AddIgnores);
         }
         finally
         {
@@ -560,8 +561,8 @@ internal static partial class Program
         CollectionInputMgr.Get().HoldingCard = false; // Native offscreen hiding.
         QualityDeckInput.OnUpdate();
         var resumed = QualityDeckInput.BeginDrop(false);
-        TAG_PREMIUM resumedPremium = TAG_PREMIUM.SIGNATURE; Actor resumedActor = fixture.Actor; bool resumedResult = false;
-        Check(QualityDeckInput.RouteAdd(fixture.Actor.Def, ref resumedPremium, true, ref resumedActor, AddIgnores, ref resumedResult)
+        TAG_PREMIUM resumedPremium = TAG_PREMIUM.SIGNATURE; int resumedVariant = 0; Actor resumedActor = fixture.Actor; bool resumedResult = false;
+        Check(QualityDeckInput.RouteAdd(fixture.Actor.Def, ref resumedPremium, ref resumedVariant, true, ref resumedActor, AddIgnores, ref resumedResult)
             && resumedPremium == TAG_PREMIUM.GOLDEN, "A temporarily hidden held visual must not lose its captured drag policy");
         QualityDeckInput.EndDrop(resumed, false);
 
@@ -596,18 +597,18 @@ internal static partial class Program
             if (excluded == "disabled") PreferredPremiumPrefs.CollapseEnabled = false;
             if (excluded == "unregistered") PreferredQualityCollapse.BeginUpdate();
             var previous = QualityDeckInput.BeginClick(fixture.Visual);
-            TAG_PREMIUM premium = TAG_PREMIUM.SIGNATURE; Actor actor = fixture.Actor; bool result = false;
-            Check(QualityDeckInput.RouteAdd(actor.Def, ref premium, false, ref actor, AddIgnores, ref result)
+            TAG_PREMIUM premium = TAG_PREMIUM.SIGNATURE; int variantId = 0; Actor actor = fixture.Actor; bool result = false;
+            Check(QualityDeckInput.RouteAdd(actor.Def, ref premium, ref variantId, false, ref actor, AddIgnores, ref result)
                 && premium == TAG_PREMIUM.SIGNATURE, "Native input must remain untouched for " + excluded);
             QualityDeckInput.EndClick(previous);
         }
         fixture = QualityCase(1, 1, 2);
-        TAG_PREMIUM outsidePremium = TAG_PREMIUM.NORMAL; Actor outsideActor = fixture.Actor; bool outsideResult = false;
-        Check(QualityDeckInput.RouteAdd(fixture.Actor.Def, ref outsidePremium, false, ref outsideActor, AddIgnores, ref outsideResult)
+        TAG_PREMIUM outsidePremium = TAG_PREMIUM.NORMAL; int outsideVariant = 0; Actor outsideActor = fixture.Actor; bool outsideResult = false;
+        Check(QualityDeckInput.RouteAdd(fixture.Actor.Def, ref outsidePremium, ref outsideVariant, false, ref outsideActor, AddIgnores, ref outsideResult)
             && outsidePremium == TAG_PREMIUM.NORMAL, "Imports and other AddCard callers must keep their explicit quality");
         var old = QualityDeckInput.BeginClick(fixture.Visual);
         fixture.Manager.EditedDeck = fixture.Tray.Context = new CollectionDeck();
-        Check(!QualityDeckInput.RouteAdd(fixture.Actor.Def, ref outsidePremium, false, ref outsideActor, AddIgnores, ref outsideResult),
+        Check(!QualityDeckInput.RouteAdd(fixture.Actor.Def, ref outsidePremium, ref outsideVariant, false, ref outsideActor, AddIgnores, ref outsideResult),
             "A gesture captured for another deck must not insert into a newly selected deck");
         QualityDeckInput.EndClick(old);
     }
@@ -807,8 +808,8 @@ internal static partial class Program
         QualityDeckInput.CaptureDrag(fixture.Visual, true);
         QualityDeckInput.ClearDrag(); // Native deck-tile pickup, not collection pickup.
         var previous = QualityDeckInput.BeginDrop(false);
-        TAG_PREMIUM explicitPremium = TAG_PREMIUM.GOLDEN; Actor actor = fixture.Actor; bool result = false;
-        Check(QualityDeckInput.RouteAdd(actor.Def, ref explicitPremium, true, ref actor, AddIgnores, ref result)
+        TAG_PREMIUM explicitPremium = TAG_PREMIUM.GOLDEN; int explicitVariant = 0; Actor actor = fixture.Actor; bool result = false;
+        Check(QualityDeckInput.RouteAdd(actor.Def, ref explicitPremium, ref explicitVariant, true, ref actor, AddIgnores, ref result)
             && explicitPremium == TAG_PREMIUM.GOLDEN, "Moving deck tiles must not change quality or open a picker");
         QualityDeckInput.EndDrop(previous, false);
 
@@ -816,7 +817,7 @@ internal static partial class Program
         QualityDeckInput.CaptureDrag(fixture.Visual, true);
         previous = QualityDeckInput.BeginDrop(true);
         result = false;
-        Check(QualityDeckInput.RouteAdd(actor.Def, ref explicitPremium, true, ref actor, AddIgnores, ref result),
+        Check(QualityDeckInput.RouteAdd(actor.Def, ref explicitPremium, ref explicitVariant, true, ref actor, AddIgnores, ref result),
             "Canceled drags must not create an add context");
         QualityDeckInput.EndDrop(previous, false);
         Time.frameCount++;

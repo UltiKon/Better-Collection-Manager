@@ -46,8 +46,8 @@ namespace BetterCollectionManager
             void Fill(CollectionDeck target, string owner)
             {
                 foreach (var card in snapshot.Cards.Where(c => c.Owner == owner))
-                    if (target.InsertSlotWithCard(card.Id, (TAG_PREMIUM)card.Premium,
-                        target.CanCardBeAddedAsOwned(card.Id, (TAG_PREMIUM)card.Premium), card.Count) == null)
+                    if (target.InsertSlotWithCard(card.Id, (TAG_PREMIUM)card.Premium, 0,
+                        target.CanCardBeAddedAsOwned(card.Id, (TAG_PREMIUM)card.Premium, 0), card.Count) == null)
                         throw new InvalidOperationException("An archived card could not be loaded: " + card.Id);
             }
             Fill(deck, "");

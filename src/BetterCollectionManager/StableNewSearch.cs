@@ -12,10 +12,19 @@ namespace BetterCollectionManager
     // server acknowledgements continue to use the real seen state.
     internal static class StableNewSearch
     {
+        private struct MemberKey : IEquatable<MemberKey>
+        {
+            internal readonly TAG_PREMIUM Premium;
+            internal readonly int VariantId;
+            internal MemberKey(TAG_PREMIUM premium, int variantId) { Premium = premium; VariantId = variantId; }
+            public bool Equals(MemberKey other) => Premium == other.Premium && VariantId == other.VariantId;
+            public override bool Equals(object obj) => obj is MemberKey other && Equals(other);
+            public override int GetHashCode() => ((int)Premium * 397) ^ VariantId;
+        }
         private static bool s_installed;
         private static CollectibleCardFilter s_filter;
         private static object[] s_query;
-        private static readonly Dictionary<string, HashSet<TAG_PREMIUM>> s_members = new Dictionary<string, HashSet<TAG_PREMIUM>>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, HashSet<MemberKey>> s_members = new Dictionary<string, HashSet<MemberKey>>(StringComparer.Ordinal);
         private static readonly FieldInfo[] QueryFields = typeof(CollectibleCardFilter)
             .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(field => !field.Name.Contains("FindCardsResult")).ToArray();
@@ -76,13 +85,14 @@ namespace BetterCollectionManager
         private static void IsNewPostfix(CollectibleCard __instance, ref bool __result)
         {
             if (!s_generating || __instance == null || __instance.OwnedCount <= 0) return;
+            var key = new MemberKey(__instance.PremiumType, __instance.VariantId);
             if (__result)
             {
-                if (!s_members.TryGetValue(__instance.CardId, out var premiums))
-                    s_members.Add(__instance.CardId, premiums = new HashSet<TAG_PREMIUM>());
-                premiums.Add(__instance.PremiumType);
+                if (!s_members.TryGetValue(__instance.CardId, out var members))
+                    s_members.Add(__instance.CardId, members = new HashSet<MemberKey>());
+                members.Add(key);
             }
-            else if (s_members.TryGetValue(__instance.CardId, out var premiums) && premiums.Contains(__instance.PremiumType)) __result = true;
+            else if (s_members.TryGetValue(__instance.CardId, out var members) && members.Contains(key)) __result = true;
         }
         private static object Copy(object value)
         {

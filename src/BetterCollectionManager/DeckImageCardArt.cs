@@ -23,28 +23,33 @@ namespace BetterCollectionManager
             CardDef definition = m_definition?.CardDef;
             if (definition == null) return false;
             TAG_PREMIUM requested = m_card.Premium;
+            int variantId = m_card.VariantId;
             if (m_card.HighestQuality)
+            {
+                variantId = 0;
                 foreach (TAG_PREMIUM candidate in new[] { TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.NORMAL })
                 {
-                    string path = definition.GetPortraitTexturePath(candidate, false, false, out TAG_PREMIUM used);
-                    if ((!string.IsNullOrEmpty(path) && used == candidate) || !string.IsNullOrEmpty(definition.GetPortraitMaterialPath(candidate)))
+                    string path = definition.GetPortraitTexturePath(candidate, 0, false, false, out TAG_PREMIUM used);
+                    if ((!string.IsNullOrEmpty(path) && used == candidate) || !string.IsNullOrEmpty(definition.GetPortraitMaterialPath(candidate, 0)))
                     { requested = candidate; break; }
                 }
-            string texturePath = definition.GetPortraitTexturePath(requested, false, false, out _);
-            string materialPath = definition.GetPortraitMaterialPath(requested);
+            }
+            string texturePath = definition.GetPortraitTexturePath(requested, variantId, false, false, out _);
+            string materialPath = definition.GetPortraitMaterialPath(requested, variantId);
             // Many golden cards have their entire portrait in the material and
             // no standalone golden texture. The native client treats those as
             // Golden too; absence of a texture path is not a Normal fallback.
-            Premium = !string.IsNullOrEmpty(texturePath) || !string.IsNullOrEmpty(materialPath)
-                ? requested : TAG_PREMIUM.NORMAL;
+            bool hasRequested = !string.IsNullOrEmpty(texturePath) || !string.IsNullOrEmpty(materialPath);
+            Premium = hasRequested ? requested : TAG_PREMIUM.NORMAL;
+            int activeVariant = hasRequested ? variantId : 0;
             if ((Premium == TAG_PREMIUM.GOLDEN || Premium == TAG_PREMIUM.SIGNATURE)
-                && !string.IsNullOrEmpty(definition.GetPortraitMaterialPath(Premium)))
+                && !string.IsNullOrEmpty(definition.GetPortraitMaterialPath(Premium, activeVariant)))
             {
-                if (m_premiumMaterial == null) m_premiumMaterial = definition.GetPortraitMaterial(Premium);
+                if (m_premiumMaterial == null) m_premiumMaterial = definition.GetPortraitMaterial(Premium, activeVariant);
                 if (m_premiumMaterial?.Asset == null) return false;
                 if (m_premiumMaterial.Asset.mainTexture != null) { m_ready = true; return true; }
             }
-            if (m_portrait == null) m_portrait = definition.GetPortraitTexture(Premium, true, false);
+            if (m_portrait == null) m_portrait = definition.GetPortraitTexture(Premium, activeVariant, true, false);
             m_ready = m_portrait?.Asset != null;
             return m_ready;
         }

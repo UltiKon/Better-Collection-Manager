@@ -32,7 +32,8 @@ public class CollectionDeckSlot
     public string CardID;
     public int[] Counts = new int[4];
     public int Count => Counts.Sum();
-    public int GetCount(TAG_PREMIUM premium) => Counts[(int)premium];
+    public int GetCount(TAG_PREMIUM premium, int premiumVariantId) => premiumVariantId == 0 ? Counts[(int)premium] : 0;
+    public int GetCountAllVariants(TAG_PREMIUM premium) => Counts[(int)premium];
 }
 public class CollectionDeck
 {
@@ -57,22 +58,22 @@ public class CollectionDeck
     public Dictionary<string, CollectionDeck> GetAllSideboards() => Sideboards;
     public PegasusShared.RuneType[] GetRuneOrder() => runes;
     public void SetRuneOrder(params PegasusShared.RuneType[] values) => runes = values;
-    public bool AddCard(string id, TAG_PREMIUM premium, bool allowInvalid)
+    public bool AddCard(string id, TAG_PREMIUM premium, int variantId, bool allowInvalid)
     {
         var slot = Slots.Find(s => s.CardID == id);
         if (slot == null) { slot = new CollectionDeckSlot { CardID = id }; Slots.Add(slot); }
         slot.Counts[(int)premium]++; return true;
     }
-    public void AddCardToSideboard(string id, int owner, TAG_PREMIUM premium, bool allowInvalid)
+    public void AddCardToSideboard(string id, int owner, TAG_PREMIUM premium, int variantId, bool allowInvalid)
     {
         string key = GameUtils.Ids.Single(p => p.Value == owner).Key;
         if (!Sideboards.ContainsKey(key)) Sideboards[key] = new CollectionDeck();
-        Sideboards[key].AddCard(id, premium, allowInvalid);
+        Sideboards[key].AddCard(id, premium, variantId, allowInvalid);
     }
     public void SendChanges(ChangeSource source) => Saving = true;
     public void ClearSideboards() => Sideboards.Clear();
-    public bool CanCardBeAddedAsOwned(string id, TAG_PREMIUM premium) => false;
-    public CollectionDeckSlot InsertSlotWithCard(string id, TAG_PREMIUM premium, bool owned, int count)
+    public bool CanCardBeAddedAsOwned(string id, TAG_PREMIUM premium, int premiumVariantId) => false;
+    public CollectionDeckSlot InsertSlotWithCard(string id, TAG_PREMIUM premium, int premiumVariantId, bool owned, int count)
     {
         var slot = new CollectionDeckSlot { CardID = id }; slot.Counts[(int)premium] = count; Slots.Add(slot); return slot;
     }

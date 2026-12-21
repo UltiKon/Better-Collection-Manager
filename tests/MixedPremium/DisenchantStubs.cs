@@ -24,14 +24,31 @@ public sealed class CraftingPendingTransaction
 {
     public enum Operation { Invalid, NormalDisenchant, GoldenDisenchant, DiamondDisenchant, SignatureDisenchant, NormalCreate }
     public string CardID;
+    public TAG_PREMIUM Premium;
+    public int VariantID;
     public readonly List<Operation> Operations = new List<Operation>();
     public void Add(Operation operation) => Operations.Add(operation);
+    public Operation Undo()
+    {
+        if (Operations.Count == 0) return Operation.Invalid;
+        Operation last = Operations[Operations.Count - 1];
+        Operations.RemoveAt(Operations.Count - 1);
+        return last;
+    }
     public bool GetLastTransactionWasCrafting() => Operations.Count > 0 && Operations[Operations.Count - 1] == Operation.NormalCreate;
     public int GetTransactionAmount(TAG_PREMIUM premium)
     {
         Operation sale = premium == TAG_PREMIUM.NORMAL ? Operation.NormalDisenchant : premium == TAG_PREMIUM.GOLDEN ? Operation.GoldenDisenchant
             : premium == TAG_PREMIUM.DIAMOND ? Operation.DiamondDisenchant : Operation.SignatureDisenchant;
         return -Operations.FindAll(value => value == sale).Count + (premium == TAG_PREMIUM.NORMAL ? Operations.FindAll(value => value == Operation.NormalCreate).Count : 0);
+    }
+    public int GetExpectedTransactionCost(string cardId, int variantId)
+    {
+        int total = 0;
+        foreach (TAG_PREMIUM premium in new[] { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN, TAG_PREMIUM.DIAMOND, TAG_PREMIUM.SIGNATURE })
+            if (CraftingManager.Get().TryGetCardSellValue(cardId, premium, variantId, out int sell))
+                total += GetTransactionAmount(premium) * sell;
+        return total;
     }
 }
 public enum Option { HAS_DISENCHANTED }

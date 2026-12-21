@@ -119,7 +119,11 @@ namespace BetterCollectionManager
                 if (value == s_disenchantPopup) return;
                 s_disenchantPopup = value;
                 DisenchantPopupRevision++;
-                if (!value) DisenchantChoiceMenu.DestroyMenu();
+                if (!value)
+                {
+                    DisenchantChoices.CancelPendingReprints();
+                    DisenchantChoiceMenu.DestroyMenu();
+                }
                 Save(changes: QualitySettingsChange.Disenchant | QualitySettingsChange.MenuLayout);
             }
         }

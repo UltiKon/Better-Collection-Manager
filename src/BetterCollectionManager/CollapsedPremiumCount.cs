@@ -147,6 +147,19 @@ namespace BetterCollectionManager
                 foreach (CollectionCardCount count in pending) Refresh(count);
         }
 
+        public static void RefreshVisible()
+        {
+            if (s_displays.Count == 0) return;
+            var entries = new List<KeyValuePair<CollectionCardCount, Display>>(s_displays);
+            foreach (var entry in entries)
+            {
+                if (entry.Key == null) continue;
+                CollectionCardVisual visual = entry.Value.CardVisual;
+                if (visual != null && visual.IsShown()) visual.OnDoneCrafting();
+                else if (entry.Key.gameObject.activeInHierarchy) Refresh(entry.Key);
+            }
+        }
+
         public static void ResetSession()
         {
             foreach (Display display in s_displays.Values) display.Restore();
@@ -169,16 +182,19 @@ namespace BetterCollectionManager
             private readonly string m_text;
             private readonly Color m_gradientUpper, m_gradientLower;
             private readonly Transform m_visual;
+            private readonly CollectionCardVisual m_cardVisual;
             private bool m_custom;
             private readonly CounterSeparators m_separators;
             private readonly CounterOutline m_outline;
             public bool NeedsLayout { get; private set; }
             public string CardId => m_cardId;
+            public CollectionCardVisual CardVisual => m_cardVisual;
 
             public Display(CollectionCardVisual visual)
             {
                 CollectionCardCount count = visual.m_count;
                 m_count = count;
+                m_cardVisual = visual;
                 m_visual = visual.transform;
                 m_cardId = visual.CardId;
                 // Keep the tile's representative quality when a split tile

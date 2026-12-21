@@ -100,7 +100,7 @@ namespace BetterCollectionManager
             {
                 var variants = ComponentCards(package, member.Id);
                 if (variants.Count == 0) return false;
-                if (rules != null && !rules.CanAddToDeck(variants[0].GetEntityDef(), variants[0].PremiumType, deck,
+                if (rules != null && !rules.CanAddToDeck(variants[0].GetEntityDef(), variants[0].PremiumType, variants[0].VariantId, deck,
                     out List<RuleInvalidReason> reasons, out List<DeckRule> broken, s_ignorePackageCounts)) return false;
             }
             return true;

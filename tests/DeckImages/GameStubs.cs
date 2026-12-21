@@ -31,7 +31,7 @@ public sealed class CollectionManager
     public static CollectionManager Instance;
     public CollectionDeck Edited;
     public readonly Dictionary<string, CollectibleCard> Cards = new();
-    public CollectibleCard GetCard(string id, TAG_PREMIUM premium) => Cards.TryGetValue(id, out var card) ? card : null;
+    public CollectibleCard GetCard(string id, TAG_PREMIUM premium, int variantId) => Cards.TryGetValue(id, out var card) ? card : null;
     public static CollectionManager Get() => Instance;
     public bool IsInEditMode() => Edited != null;
     public CollectionDeck GetEditedDeck() => Edited;
@@ -57,15 +57,15 @@ public sealed class CardDef
     public readonly List<Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Texture>> Requests = new();
     public readonly Dictionary<TAG_PREMIUM, UnityEngine.Material> Materials = new();
     public readonly List<Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Material>> MaterialRequests = new();
-    public string GetPortraitMaterialPath(TAG_PREMIUM premium) => Materials.ContainsKey(premium) ? premium.ToString() : null;
-    public Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Material> GetPortraitMaterial(TAG_PREMIUM premium)
+    public string GetPortraitMaterialPath(TAG_PREMIUM premium, int premiumVariantId) => Materials.ContainsKey(premium) ? premium.ToString() : null;
+    public Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Material> GetPortraitMaterial(TAG_PREMIUM premium, int premiumVariantId)
     {
         var handle = new Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Material> { Asset = Materials[premium] };
         MaterialRequests.Add(handle); return handle;
     }
-    public string GetPortraitTexturePath(TAG_PREMIUM premium, bool fallback, bool disk, out TAG_PREMIUM used)
+    public string GetPortraitTexturePath(TAG_PREMIUM premium, int premiumVariantId, bool fallback, bool disk, out TAG_PREMIUM used)
     { used = premium; return Portraits.ContainsKey(premium) ? premium.ToString() : null; }
-    public Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Texture> GetPortraitTexture(TAG_PREMIUM premium, bool fallback, bool disk)
+    public Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Texture> GetPortraitTexture(TAG_PREMIUM premium, int premiumVariantId, bool fallback, bool disk)
     {
         var handle = new Blizzard.T5.AssetManager.AssetHandle<UnityEngine.Texture> { Asset = Portraits.TryGetValue(premium, out var portrait) ? portrait : fallback ? Portraits[TAG_PREMIUM.NORMAL] : null };
         Requests.Add(handle); return handle;
@@ -98,20 +98,20 @@ public sealed class CollectibleCard { public bool IsCraftable = true; }
 public static class CraftingUI
 {
     public static readonly HashSet<string> Uncraftable = new();
-    public static bool IsCraftingEventForCardActive(string id, TAG_PREMIUM premium, out bool future)
+    public static bool IsCraftingEventForCardActive(string id, TAG_PREMIUM premium, int variantId, out bool future)
     { future = false; return !Uncraftable.Contains(id); }
 }
 public sealed class FixedRewardsMgr
 {
     public static readonly HashSet<string> Uncraftable = new();
     public static FixedRewardsMgr Get() => new();
-    public bool CanCraftCard(string id, TAG_PREMIUM premium) => !Uncraftable.Contains(id);
+    public bool CanCraftCard(string id, TAG_PREMIUM premium, int premiumVariantId) => !Uncraftable.Contains(id);
 }
 public static class CraftingManager
 {
     public static readonly Dictionary<string, int> Prices = new();
     public sealed class Price { public int Amount; public int GetBuyValue() => Amount; }
-    public static Price GetCardValue(string id, TAG_PREMIUM premium) => Prices.TryGetValue(id, out int price) ? new Price { Amount = price } : null;
+    public static Price GetCardValue(string id, TAG_PREMIUM premium, int variantId) => Prices.TryGetValue(id, out int price) ? new Price { Amount = price } : null;
 }
 public sealed class UIStatus
 {
@@ -130,7 +130,10 @@ public sealed class CollectionDeckSlot
     public CollectionDeckSlot(string id, EntityDef definition, TAG_PREMIUM premium, int count)
     { CardID = id; m_definition = definition; m_premium = premium; Count = count; }
     public EntityDef GetEntityDef() => m_definition;
-    public int GetCount(TAG_PREMIUM premium) => m_premium == premium ? Count : 0;
+    public int GetCount(TAG_PREMIUM premium, int premiumVariantId) => m_premium == premium && premiumVariantId == 0 ? Count : 0;
+    public int GetCountAllVariants(TAG_PREMIUM premium) => m_premium == premium ? Count : 0;
+    public void GetPreferredPremiumVariant(out TAG_PREMIUM premium, out int premiumVariantId) { premium = m_premium; premiumVariantId = 0; }
+    public void GetUnpreferredPremiumVariant(out TAG_PREMIUM premium, out int premiumVariantId) { premium = m_premium; premiumVariantId = 0; }
 }
 namespace UnityEngine
 {

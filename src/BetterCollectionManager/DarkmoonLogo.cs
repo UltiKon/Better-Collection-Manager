@@ -78,9 +78,8 @@ namespace BetterCollectionManager
             if (this == null || m_button == null || !m_button.gameObject.activeInHierarchy
                 || !m_request.IsCurrent(revision)) return false;
             var manager = LuckyDrawManager.Get();
-            return manager != null && !manager.IsDataDirty()
-                && manager.GetPreferredLuckyDrawID(out int id) && id == selection.OfferId
-                && manager.LuckyDrawEnabled(id)
+            return manager != null
+                && StaticDarkmoonButton.TryGetPreferredOffer(manager, out int id) && id == selection.OfferId
                 && manager.TryGetButtonDataModelForBoxID(id, out var model) && model != null
                 && DarkmoonLogoSource.ReadSelection(id, model).Identity == selection.Identity;
         }
